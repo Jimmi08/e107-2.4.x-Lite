@@ -17,10 +17,16 @@ an ancestor of the new one. Every unmarked file changed upstream was byte-identi
 code carries an `e107_*` directory literal (checked on every directory diff, `ehandlers/vendor/` excluded).
 
 As in round 3, each STOP was left untouched (one-sided files not added, the colliding file or hunk not applied) and
-everything else was processed and committed. **The four STOPs below are open** — waiting for instructions.
+everything else was processed and committed. The instructions came in a second step; each resolution is a separate
+commit (see the STOP table).
 
-**The branch does not run until STOP 1 is resolved:** the synced code calls classes that exist only in the STOP 1 list
-(e.g. `e107::getLanguageFallback()` → `\e107\Language\Fallback` from `class2.php` on every request).
+Between `832cab8a7` and `bd4c0f658` the branch did not run: the synced code called classes that existed only in the
+STOP 1 list (e.g. `e107::getLanguageFallback()` → `\e107\Language\Fallback` from `class2.php` on every request).
+Resolved by STOP 1.
+
+**Behaviour change in this round (STOP 3):** the front-end admin edit of another account is dropped, as upstream. The
+profile edit button shown to an admin on another member's profile leads to `eadmin/users.php?mode=main&action=edit&id=<id>`;
+`usersettings.php` edits only the signed-in user's own account.
 
 ### Commits
 
@@ -35,16 +41,21 @@ everything else was processed and committed. **The four STOPs below are open** �
 | `bc635e256` | sync(eplugins/forum): align with upstream master 917397200 |
 | `8ed9f42f7` | sync(eplugins/pm): align with upstream master 917397200 |
 | `6d2e7b1fd` | sync(eplugins/rss_menu): align with upstream master 917397200 |
-| (this commit) | audit: report |
+| `66e0a0406` | audit: report |
+| `bd4c0f658` | sync(ehandlers): add 12 upstream-only files (STOP 1) |
+| `1a1d7dfbc` | sync(eadmin): update_routines admin-skin block removed as upstream (STOP 2) |
+| `9fc170c3e` | sync(ecore): profile edit link as upstream, two markers removed (STOP 3) |
+| `b11c2a070` | sync(eplugins/rss_menu): rss.php upstream changes around markers (STOP 4) |
+| (this commit) | audit: STOP resolutions |
 
 ### STOPs
 
 | # | Where | What | Instruction / resolution |
 |---|---|---|---|
-| 1 | `ehandlers/` | 12 upstream-only files, new in this range (10 classes the synced code uses, 2 vendor text files) | **open** |
-| 2 | `eadmin/update_routines.php` | upstream removes the "force admin skin on every core update" block that the three `admin-exas-core.css` markers modify | **open** |
-| 3 | `ecore/url/user/url.php` | upstream edits the `profile/edit` line the marker replaces; upstream also removed the front-end admin edit from `usersettings.php` | **open** |
-| 4 | `eplugins/rss_menu/rss.php` | upstream changes the `<link>` line next to the removed `88x31` lines of the channel-image marker (git conflict) | **open** |
+| 1 | `ehandlers/` | 12 upstream-only files, new in this range (10 classes the synced code uses, 2 vendor text files) | add all 12 without changes — `bd4c0f658` |
+| 2 | `eadmin/update_routines.php` | upstream removes the "force admin skin on every core update" block that the three `admin-exas-core.css` markers modify | option (b): take the upstream deletion, three markers removed — `1a1d7dfbc` |
+| 3 | `ecore/url/user/url.php` | upstream edits the `profile/edit` line the marker replaces; upstream also removed the front-end admin edit from `usersettings.php` | align with upstream in `url/user/url.php` and `shortcodes/batch/user_shortcodes.php`, two markers removed, `override/url/usersettings/*` kept — `9fc170c3e` |
+| 4 | `eplugins/rss_menu/rss.php` | upstream changes the `<link>` line next to the removed `88x31` lines of the channel-image marker (git conflict) | the proposal: new `<link>`, every other upstream hunk, `<width>` / `<height>` stay removed, markers unchanged — `b11c2a070` |
 
 Details are in the directory sections.
 
@@ -255,25 +266,28 @@ Details are in the directory sections.
 
 ## 2. ehandlers/ (← e107_handlers/)
 
-- **One-sided files — STOP 1 (new, not decided in §7), open.** Upstream-only, all added upstream in this range; nothing
-  Lite-only (the six `search/*` files stay deleted, §7.3; not in upstream either). Not added yet.
+- **One-sided files — STOP 1 (new, not decided in §7).** Upstream-only, all added upstream in this range; nothing
+  Lite-only (the six `search/*` files stay deleted, §7.3; not in upstream either).
 
   | File | Used by (Lite, after this sync) |
   |---|---|
   | `Cache/SourceDerived.php` | `ehandlers/e107_class.php` |
-  | `Language/Fallback.php` | `ehandlers/e107_class.php` (`e107::getLanguageFallback()`, `:4217`), called from `class2.php` (every request with language files), `ehandlers/message_handler.php` (guarded by `class_exists`), `ecore/…/admin_shortcodes.php` indirectly |
+  | `Language/Fallback.php` | `ehandlers/e107_class.php` (`e107::getLanguageFallback()`, `:4217`), called from `class2.php` (every request with language files) and `ehandlers/message_handler.php` (guarded by `class_exists`) |
   | `Language/PhraseFile.php` | `ehandlers/e107_class.php` |
   | `Media/RestrictedMedia.php` | `ehandlers/e_thumbnail_class.php` |
   | `Pages/ChapterImage.php` | root `page.php:451`, `:637` (`CHAPTER_IMAGE`) |
   | `SessionHandlers/CreateSidTrait.php` | `ehandlers/SessionHandlers/DatabaseSessionHandler.php`, `NonblockingFilesSessionHandler.php` |
   | `Shims/Internal/SessionCreateIdTrait.php` | `ehandlers/Shims/InternalShimsTrait.php` |
-  | `Shims/Internal/StrcollTrait.php` | `ehandlers/Shims/InternalShimsTrait.php` (used by `sitelinks_class.php`) |
+  | `Shims/Internal/StrcollTrait.php` | `ehandlers/Shims/InternalShimsTrait.php:23` (`use Internal\StrcollTrait;`), which gives `eShims::strcoll()`. Verified by reading: the only caller in Lite is `ehandlers/sitelinks_class.php:1433`, inside `admin()` (`:1399`) — the sort callback of the admin navigation when `$sortlist` is true. No other file calls `strcoll()` (PHP files outside `vendor/`). |
   | `Shortcode/DeferredValue.php` | `ehandlers/shortcode_handler.php` |
   | `Source/LiteralReader.php` | `ehandlers/theme_layout_parser.php` |
   | `vendor/firebase/php-jwt/VERSION` | text file (`7.2.2`); no reference found in the package code (grep only) |
   | `vendor/phpseclib/phpseclib/VERSIONING.md` | documentation; not called |
 
   Without the ten classes the synced code ends in fatal errors (see the note in the Baseline section).
+
+  **Instruction: add all 12 without changes** — added in `bd4c0f658`, byte-identical to upstream (no `e107_*`
+  directory literal in them); `php -l` clean on the ten PHP files.
 - **Replaced (unmarked), 26 files:** `Database/ExpressionBuilder.php`, `SessionHandlers/DatabaseSessionHandler.php`,
   `SessionHandlers/NonblockingFilesSessionHandler.php`, `Shims/InternalShimsTrait.php`, `admin_ui.php`,
   `application.php`, `db_debug_class.php`, `db_verify_class.php`, `e_db_pdo_class.php`, `e_parse_class.php`,
@@ -312,7 +326,7 @@ Details are in the directory sections.
   taken (upstream did not change the file).
 - Skipped no-target changes: none.
 
-**STOP 2 — `eadmin/update_routines.php`, open** (upstream `f39082fa9` "fix(update): leave the chosen admin skin alone on
+**STOP 2 — `eadmin/update_routines.php`** (upstream `f39082fa9` "fix(update): leave the chosen admin skin alone on
 each core update"). Upstream removes the whole block; Lite's three markers sit on three lines of that block.
 
 Upstream removes (`update_core_database()`):
@@ -342,6 +356,12 @@ Lite (kept, `update_routines.php:662–670`):
 Options: (a) keep the Lite block (every core update resets the admin skin to `admin-exas-core.css`, as today);
 (b) take upstream — remove the block and its three markers (`LITE MODIFICATION` 54 → 51). Context: `eadmin/auth.php:30`
 already forces the Lite admin theme on every admin request.
+
+**Instruction: option (b)** — `1a1d7dfbc`: the whole block removed as upstream, with its three `//LITE MODIFICATION`
+lines (**removed by instruction**). `eadmin/update_routines.php` is now byte-identical to upstream; `php -l` clean.
+Confirmed after the change: `eadmin/auth.php:30` still carries
+`// LITE MODIFICATION: force Lite admin theme (backend/dashboard/admin-exas-core.css)` and the file is unchanged
+against `main`.
 
 ## 4. eweb/ (← e107_web/)
 
@@ -392,8 +412,8 @@ already forces the Lite admin theme on every admin request.
   in round 3. `dispatch.php`, `routes.php`, `templates/logout_template.php`: unchanged upstream.
 - Skipped no-target changes: none.
 
-**STOP 3 — `ecore/url/user/url.php`, open** (upstream `c1c3bac2f` "refactor(usersettings): remove the front-end
-admin-edit path"). The file is untouched.
+**STOP 3 — `ecore/url/user/url.php`** (upstream `c1c3bac2f` "refactor(usersettings): remove the front-end
+admin-edit path").
 
 Upstream hunk (`case 'edit'` of `profile/*`, plus the doc comment
 `profile/edit?id=xxx -> e107_admin/users.php?mode=main&action=edit&id=xxx`):
@@ -402,7 +422,7 @@ Upstream hunk (`case 'edit'` of `profile/*`, plus the doc comment
 -					$url = e_ADMIN."users.php?mode=main&action=edit&id=".$params['id'];// 'usersettings.php?'.$params['id'];
 +					$url = e_ADMIN."users.php?mode=main&action=edit&id=".$params['id'];
 ```
-Lite (kept, `url.php:76–79`):
+Lite (before the resolution, `url.php:76–79`):
 ```php
 					//$url = e_ADMIN_ABS."user.php?mode=main&action=edit&id=".$params['id'];// 'usersettings.php?'.$params['id'];
 					//$url = e_ADMIN."users.php?mode=main&action=edit&id=".$params['id'];// 'usersettings.php?'.$params['id'];
@@ -420,6 +440,32 @@ Effect on Lite, read in the code (`usersettings.php:36–46`), not run:
 Options: (a) keep the marker as it is (works through the redirect); (b) take upstream's line and remove the marker
 (`LITE MODIFICATION` −1); in both cases the Lite-only `override/url/usersettings/*` route for editing another user has
 no working target any more and needs its own decision.
+
+**Instruction: align with upstream** — `9fc170c3e`, `php -l` clean on both files:
+- `ecore/url/user/url.php` — the upstream `profile/edit` line and doc comment taken, the marker
+  `// LITE MODIFICATION: usersettings.php?ID link format` removed (**removed by instruction**). The file is now
+  byte-identical to upstream.
+- `ecore/shortcodes/batch/user_shortcodes.php` — `sc_user_settings_url()` (whole method read in Lite and upstream;
+  upstream has the same method) taken from upstream; the marker `// LITE MODIFICATION: frontend admin-edit of another
+  account.` (was `:573`, with its ten comment lines) removed (**removed by instruction**). Before: an admin
+  (`getperms('0')`, or `getperms('4')` for a non-admin target) got `e107::getUrl()->create('usersettings/edit/user', …)`.
+  Now, as upstream: `else if(ADMIN && getperms("4") && !$this->var['user_admin'])` →
+  `e_ADMIN_ABS."users.php?mode=main&action=edit&id=".$this->var['user_id']`. Note the permission test is upstream's too:
+  the button is no longer offered when the viewed account is an admin. The file is now byte-identical to upstream.
+- `ecore/override/url/usersettings/{index.html,sef_url.php,url.php}` — kept unchanged.
+- **Remaining callers of `usersettings/edit/user`:** none. Searched for `usersettings/edit` and `'usersettings'` in the
+  whole tree outside `audit/`; the only hits are the two override configs themselves (doc comments, `create()` in
+  `url.php:78–86`, the rule `'<id:[\d]+>' => array('edit/user', 'legacyQuery' => 'id={id}')` in `sef_url.php`) and the
+  shortcode wrapper id `usersettings/edit` in `usersettings.php:125` (not a route). **The `edit/user` route is now
+  unused**; not changed. If its SEF form `/usersettings/<id>` is requested, `e_QUERY` is `id=<id>` (not numeric), so
+  `usersettings.php:44–48` redirects to the own form (read, not run). No `create('usersettings/edit/self')` caller was
+  found either; that route is reached only as an incoming address (`/usersettings/`, `/usersettings/update`) when the
+  override profile is selected.
+- **Behaviour change:** the profile edit button for admins leads to `eadmin/users.php`; `usersettings.php` only edits
+  the logged-in user's own account. `usersettings.php?<id>` opened by an admin with permission `4` redirects to the
+  admin user editor (`usersettings.php:38–42`).
+- The admin descriptions in the two override configs still say "frontend admin edit of another account"
+  (`sef_url.php:85`, `url.php` `admin()`); left as they are.
 
 ## 7. ethemes/ (← e107_themes/)
 
@@ -451,12 +497,12 @@ no working target any more and needs its own decision.
 | news | none | No upstream change. |
 | page | none | No upstream change. |
 | pm | none | Replaced (unmarked): `admin_config.php` (the Maintenance page removed, `1f9ae07a6`), `languages/English_admin.php` (its 18 phrases removed), `plugin.xml` (3.3), `pm.php`, `pm_func.php` (outbox limits). Commit `8ed9f42f7`. |
-| rss_menu | none | Replaced (unmarked): `plugin.xml` (1.4.2). `rss.php`: **STOP 4**, untouched. Commit `6d2e7b1fd`. |
+| rss_menu | none | Replaced (unmarked): `plugin.xml` (1.4.2), commit `6d2e7b1fd`. Merged around markers: `rss.php` (**STOP 4**, `b11c2a070`). |
 | siteinfo | none | No upstream change. |
 | tinymce4 | none | No upstream change. |
 | user | none | No upstream change. |
 
-**STOP 4 — `eplugins/rss_menu/rss.php`, open** (upstream `bed4df749` "name the site's primary address in every feed",
+**STOP 4 — `eplugins/rss_menu/rss.php`** (upstream `bed4df749` "name the site's primary address in every feed",
 `e6517264a` "declare the Atom namespace in the Atom feed"). Upstream: new `$siteAddress = e107::primarySiteUrl();` in
 `buildRss()`, eight `$pref['siteurl']` → `$siteAddress` replacements (RSS 0.92, RSS 2.0, RDF, Atom `<id>`), and
 `xmlns='https://www.w3.org/2005/Atom'` → `http://…`. Seven of the nine hunks merge cleanly and touch no marker. One
@@ -471,7 +517,7 @@ Upstream:
  					<width>88</width>
  					<height>31</height>
 ```
-Lite (kept, `rss.php:537–539`):
+Lite (before the resolution, `rss.php:537–539`):
 ```php
 					<url>" . $imgPath . "</url>
 					<link>".$pref['siteurl']."</link>
@@ -479,8 +525,12 @@ Lite (kept, `rss.php:537–539`):
 ```
 Proposal: the marker's subject is the image size and the removed `<width>` / `<height>`; the `<link>` was kept as
 upstream by the round 3 instruction. So: take `<link>".$siteAddress."</link>`, keep `<width>` / `<height>` removed, apply
-the other hunks; all three markers stay. Not applied — the whole file waits for the instruction (the file is as in
-`main`; the `plugin.xml` version is already 1.4.2).
+the other hunks; all three markers stay.
+
+**Instruction: the proposal** — `b11c2a070`, `php -l` clean. `<link>".$siteAddress."</link>` taken in the `<image>`
+block, `<width>` / `<height>` stay removed, every other upstream hunk applied (`$siteAddress`, the Atom namespace).
+The three markers are unchanged (now `:533`, `:575`, `:723`). The file differs from upstream only in the three marked
+places (image `thumbUrl` 500px without `<width>` / `<height>`, `<category>` without `domain`, Atom `<logo>` 500px).
 
 ### forum: dependencies (changes since the previous round only)
 
@@ -488,8 +538,11 @@ the other hunks; all three markers stay. Not applied — the whole file waits fo
 
 ### pm: dependencies (changes since the previous round only)
 
-- None new. Removed: the admin Maintenance page and its `LAN_PM_*` maintenance phrases; no other Lite file used them
-  (the phrases were defined only in `eplugins/pm/languages/English_admin.php`).
+- None new. Removed with the admin Maintenance page: 18 phrases `ADLAN_PM_59`, `_60`, `_62`–`_75`, `_78`, `_79`
+  from `languages/English_admin.php`. Verified: none of the 18 names occurs anywhere in the tree any more (each
+  searched as a whole word outside `audit/`). `ADLAN_PM_` appears only in `eplugins/pm/admin_config.php` and
+  `eplugins/pm/languages/English_admin.php`, always as a full constant name — no name is built from a prefix
+  (`constant('ADLAN_PM_'.…)` or similar), so there is no dynamic use.
 
 ### chatbox_menu: dependencies (changes since the previous round only)
 
@@ -511,19 +564,22 @@ Counted with `git grep` over the tracked `*.php`, `*.js`, `*.css` files (combine
 
 | Marker | before (php/js/css) | before (xml) | after (php/js/css) | after (xml) |
 |---|---|---|---|---|
-| `LITE MODIFICATION` | 54 | 1 | 54 | 1 |
+| `LITE MODIFICATION` | 54 | 1 | 49 | 1 |
 | `LITE FEATURE` | 3 | 0 | 3 | 0 |
 | `LITE-SKIP` | 86 | 0 | 86 | 0 |
 
-- Removed: none. Added: none. No difference. (Open STOPs 2 and 3 propose removals; nothing was removed without an
-  instruction.)
+- **Removed by instruction (STOP 2)** — 3 php: `eadmin/update_routines.php:664`, `:666`, `:667`
+  (`admin-exas-core.css` admin skin block).
+- **Removed by instruction (STOP 3)** — 2 php: `ecore/url/user/url.php:78` ("usersettings.php?ID link format"),
+  `ecore/shortcodes/batch/user_shortcodes.php:573` ("frontend admin-edit of another account").
+- 54 − 3 − 2 = 49. Added: none. `LITE FEATURE`, `LITE-SKIP` and xml: no difference.
 
 ## Checks
 
 - `php -l` (PHP 8.3.6) on all added/modified PHP files of the branch (`git diff --name-only --diff-filter=AM
   main..HEAD -- '*.php'`): no errors. Done per directory before each commit as well.
-- `git diff --name-only main..HEAD`: `elanguages/` (4), `ehandlers/` (85: 28 + 57 in `vendor/`), `eadmin/` (9), `eweb/`
+- `git diff --name-only main..HEAD`: `elanguages/` (4), `ehandlers/` (97: 85 modified — 28 + 57 in `vendor/` — and 12 added), `eadmin/` (9), `eweb/`
   (1), root (7: `class2.php`, `credits.php`, `error.php`, `page.php`, `thumb.php`, `user.php`, `usersettings.php`),
-  `ecore/` (5), `eplugins/` (8: forum 2, pm 5, rss_menu 1) — plus `audit/` (this report).
+  `ecore/` (7), `eplugins/` (9: forum 2, pm 5, rss_menu 2) — plus `audit/` (this report).
 - `git status` clean, no `.rej` / `.orig`.
 - Branch `sync-upstream-2026-12-03` pushed; no merge, no PR, nothing pushed to `main`.
