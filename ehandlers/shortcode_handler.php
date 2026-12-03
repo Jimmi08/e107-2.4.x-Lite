@@ -168,16 +168,7 @@ class e_parse_shortcode
 		//If codes is set to true, let's go get a list of shortcode methods
 		if ($codes === true)
 		{
-			$codes = array();
-			$tmp = get_class_methods($classFunc);
-			foreach ($tmp as $c)
-			{
-				if (strpos($c, 'sc_') === 0)
-				{
-					$codes[] = (string) substr($c, 3);
-				}
-			}
-			unset($tmp);
+			$codes = $this->classCodes($classFunc);
 		}
 
 		//Register object feature
@@ -308,13 +299,9 @@ class e_parse_shortcode
 
 			if(!empty($this->scClasses[$class]->override))
 			{
-				$methods = get_class_methods($class);
-				foreach($methods as $meth)
+				foreach($this->classCodes($class) as $code)
 				{
-					if(strpos($meth,'sc_') === 0)
-					{
-						$this->addonOverride[$meth] = $class;
-					}
+					$this->addonOverride['sc_'.$code] = $class;
 				}
 			}
 
@@ -704,30 +691,46 @@ class e_parse_shortcode
 	 */
 	protected function registerClassMethods($class, $path, $force = false)
 	{
-		$tmp = get_class_methods($class);
 		$className = is_object($class) ? get_class($class) : $class;
 
-		foreach ($tmp as $c)
+		foreach ($this->classCodes($class) as $sc_func)
 		{
-			if (strpos($c, 'sc_') === 0)
+			$code = strtoupper($sc_func);
+			if ($force || !$this->isRegistered($code))
 			{
-				$sc_func = (string) substr($c, 3);
-				$code = strtoupper($sc_func);
-				if ($force || !$this->isRegistered($code))
-				{
-					$this->registered_codes[$code] = array('type' => 'class', 'path' => $path, 'class' => $className);
-					$this->initShortcodeClass($className);
-				//	if (class_exists($className, false))
-				//	{
-					//	$this->scClasses[$className] = new $className(); // Required. Test with e107::getScBatch($className)	
-					//	echo "CLASS=:".$className;			
-				//	}
-				}
+				$this->registered_codes[$code] = array('type' => 'class', 'path' => $path, 'class' => $className);
+				$this->initShortcodeClass($className);
 			}
 		}
-		
 
 		return $this;
+	}
+
+	/**
+	 * The shortcode names a class defines as sc_ methods; none, with a debug log line, when the class does not exist.
+	 *
+	 * @param object|string $class
+	 * @return string[]
+	 */
+	private function classCodes($class)
+	{
+		if (!is_object($class) && !class_exists($class))
+		{
+			e107::getDebug()->log("Couldn't find shortcode class <b>".$class."</b>");
+
+			return array();
+		}
+
+		$codes = array();
+		foreach (get_class_methods($class) as $method)
+		{
+			if (strpos($method, 'sc_') === 0)
+			{
+				$codes[] = (string) substr($method, 3);
+			}
+		}
+
+		return $codes;
 	}
 
 
@@ -1182,6 +1185,11 @@ class e_parse_shortcode
 				$_path = "(direct to parser)";
 				$ret = $this->addedCodes[$code];
 
+				if($ret instanceof \e107\Shortcode\DeferredValue)
+				{
+					$ret = $ret->render($parm, $sc_mode);
+				}
+
 			}
 
 
@@ -1371,33 +1379,16 @@ class e_parse_shortcode
 			{
 			    $ret = @eval($scCode);
 			}
-			catch (Throwable $t) {    // Executed only in PHP 7, will not match in PHP 5.x
-
-				$error              = $this->debug_legacy;
-				$error['code']      = $code;
-				$error['problem']   = $scCode;
-
-                e107::getDebug()->logCode(-2, $code, null, print_a($error,true));
-                trigger_error("Couldn't parse {".$code."} legacy shortcode at line ".$t->getLine().".\n". $t->getMessage(), E_USER_NOTICE);
+			catch (Throwable $t)
+			{
+				$this->legacyThrew($code, $scCode, $t);
 			} catch (\Exception $t) {
-                // Executed only in PHP 7, will not match in PHP 5.x
-                $error              = $this->debug_legacy;
-                $error['code']      = $code;
-                $error['problem']   = $scCode;
-                e107::getDebug()->logCode(-2, $code, null, print_a($error,true));
-                trigger_error("Couldn't parse {".$code."} legacy shortcode at line ".$t->getLine().".\n". $t->getMessage(), E_USER_NOTICE);
+                $this->legacyThrew($code, $scCode, $t);
             }
 
 			if($ret === false && E107_DEBUG_LEVEL > 0 ) // Error in Code.
 			{
-
-				$error              = $this->debug_legacy;
-				$error['code']      = $code;
-				$error['problem']   = $scCode;
-				$error['error']     = error_get_last();
-
-                e107::getDebug()->logCode(-2, $code, null, print_a($error,true));
-
+				$this->logLegacyFailure($code, $scCode, array('error' => error_get_last()));
 			}
 		}
 
@@ -1507,6 +1498,34 @@ class e_parse_shortcode
 		$this->mode = (string) $mode;
 	}
 
+
+	/**
+	 * Logs a legacy shortcode that failed to the debug panel, with $detail after its code.
+	 * @param string $code
+	 * @param string $scCode
+	 * @param array $detail
+	 * @return void
+	 */
+	private function logLegacyFailure($code, $scCode, $detail = array())
+	{
+		$error = $this->debug_legacy;
+		$error['code'] = $code;
+		$error['problem'] = $scCode;
+		e107::getDebug()->logCode(-2, $code, null, print_a($error + $detail, true));
+	}
+
+	/**
+	 * Logs a legacy shortcode whose code threw $t, and raises a notice naming the line.
+	 * @param string $code
+	 * @param string $scCode
+	 * @param Throwable|Exception $t
+	 * @return void
+	 */
+	private function legacyThrew($code, $scCode, $t)
+	{
+		$this->logLegacyFailure($code, $scCode);
+		trigger_error("Couldn't parse {".$code."} legacy shortcode at line ".$t->getLine().".\n". $t->getMessage(), E_USER_NOTICE);
+	}
 
 	/**
 	 * Add Wrapper to Shortcode (when detected)

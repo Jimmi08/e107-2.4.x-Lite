@@ -195,6 +195,7 @@ class e107
 		'e_admin_log'                    => '{e_HANDLER}admin_log_class.php',
 		'e_front_model'                  => '{e_HANDLER}model_class.php',
 		'e_admin_model'                  => '{e_HANDLER}model_class.php',
+		'e_admin_optarray'               => '{e_HANDLER}form_handler.php',
 		'e_admin_request'                => '{e_HANDLER}admin_ui.php',
 		'e_admin_response'               => '{e_HANDLER}admin_ui.php',
 		'e_admin_ui'                     => '{e_HANDLER}admin_ui.php',
@@ -1408,14 +1409,6 @@ class e107
 	/**
 	 * Retrieve plugin config handlers.
 	 * Multiple plugin preference DB rows are supported
-	 * Class overload is supported.
-	 * Examples:
-	 * - <code>e107::getPluginConfig('myplug');</code>
-	 * 	 will search for e107_plugins/myplug/e_pref/myplug_pref.php which
-	 * 	 should contain class 'e_plugin_myplug_pref' class (child of e_plugin_pref)
-	 * - <code>e107::getPluginConfig('myplug', 'row2');</code>
-	 * 	 will search for e107_plugins/myplug/e_pref/myplug_row2_pref.php which
-	 * 	 should contain class 'e_plugin_myplug_row2_pref' class (child of e_plugin_pref)
 	 *
 	 * @param string $plug_name
 	 * @param string $multi_row
@@ -1429,21 +1422,6 @@ class e107
 		if(!isset(self::$_plug_config_arr[$key]))
 		{
 			e107_require_once(e_HANDLER.'pref_class.php');
-			$override_id = $plug_name.($multi_row ? "_$multi_row" : '');
-
-			//check (once) for custom plugin pref handler
-			if(is_readable(e_PLUGIN.$plug_name.'/e_pref/'.$override_id.'_pref.php'))
-			{
-				require_once(e_PLUGIN.$plug_name.'/e_pref/'.$override_id.'_pref.php');
-				$class_name = 'e_plugin_'.$override_id.'_pref';
-
-				//PHPVER: string parameter for is_subclass_of require PHP 5.0.3+
-				if(class_exists($class_name, false) && is_subclass_of('e_plugin_pref', $class_name)) //or e_pref ?
-				{
-					self::$_plug_config_arr[$key] = new $class_name($load);
-					return self::$_plug_config_arr[$key];
-				}
-			}
 
 			self::$_plug_config_arr[$key] = new e_plugin_pref($plug_name, $multi_row, $load);
 		}
@@ -1516,19 +1494,11 @@ class e107
 	/**
 	 * Retrieve theme config handlers.
 	 * Multiple theme preference DB rows are supported
-	 * Class overload is supported.
-	 * Examples:
-	 * - <code>e107::getTHemeConfig('mytheme');</code>
-	 * 	 will search for e107_plugins/myplug/e_pref/myplug_pref.php which
-	 * 	 should contain class 'e_plugin_myplug_pref' class (child of e_plugin_pref)
-	 * - <code>e107::getPluginConfig('myplug', 'row2');</code>
-	 * 	 will search for e107_plugins/myplug/e_pref/myplug_row2_pref.php which
-	 * 	 should contain class 'e_plugin_myplug_row2_pref' class (child of e_plugin_pref)
 	 *
 	 * @param string $theme_name
 	 * @param string $multi_row
 	 * @param boolean $load load from DB on startup
-	 * @return e_plugin_pref
+	 * @return e_theme_pref
 	 */
 	public static function getThemeConfig($theme_name=null, $multi_row = '', $load = true)
 	{
@@ -2081,30 +2051,30 @@ class e107
         }
         catch (Throwable $e)
         {
-            // TODO: LAN
-            self::getMessage()->addWarning(
-                "The core integrity image is corrupt. " .
-                "File Inspector will be inoperative. " .
-                "Resolve this issue by uploading a good copy of the core image to " .
-                escapeshellarg($fileInspectorPath) . ". " .
-                "If uploading with FTP, use binary transfer mode. " .
-                "Error message: " .
-                $e->getMessage()
-            );
+            self::getMessage()->addWarning(self::corruptCoreImageWarning($fileInspectorPath, $e));
         } catch (\Exception $e) {
-            // TODO: LAN
-            self::getMessage()->addWarning(
-                "The core integrity image is corrupt. " .
-                "File Inspector will be inoperative. " .
-                "Resolve this issue by uploading a good copy of the core image to " .
-                escapeshellarg($fileInspectorPath) . ". " .
-                "If uploading with FTP, use binary transfer mode. " .
-                "Error message: " .
-                $e->getMessage()
-            );
+            self::getMessage()->addWarning(self::corruptCoreImageWarning($fileInspectorPath, $e));
         }
 
         return $fileInspector;
+	}
+
+	/**
+	 * The warning shown when the core integrity image at $path fails to load.
+	 * @param string $path
+	 * @param Throwable|Exception $e
+	 * @return string
+	 */
+	private static function corruptCoreImageWarning($path, $e)
+	{
+		// TODO: LAN
+		return "The core integrity image is corrupt. " .
+			"File Inspector will be inoperative. " .
+			"Resolve this issue by uploading a good copy of the core image to " .
+			escapeshellarg($path) . ". " .
+			"If uploading with FTP, use binary transfer mode. " .
+			"Error message: " .
+			$e->getMessage();
 	}
 
 	/**
@@ -3507,9 +3477,9 @@ class e107
 	 * constant name so missing strings render visibly rather than as
 	 * empty space.
 	 *
-	 * Extraction results are cached keyed on sha1_file($path), so the
-	 * tokeniser runs only on cache miss (first request or after file edit).
-	 * APCu is used when available + enabled; otherwise a file under e_CACHE.
+	 * Extraction results are cached until the template changes, so the
+	 * tokeniser runs only on the first request after an edit. APCu is used
+	 * when available + enabled; otherwise a file under e_CACHE.
 	 *
 	 * @param string $path absolute filesystem path to the template
 	 * @return bool true if the scan ran (file readable), false otherwise.
@@ -3565,8 +3535,7 @@ class e107
 
 	/**
 	 * Extract the set of LAN_* T_STRING tokens referenced as bare constants
-	 * in the given template. Results are cached keyed on sha1_file($path)
-	 * so the tokeniser only runs on cache miss.
+	 * in the given template, tokenising it only when it has changed.
 	 *
 	 * The scan is *not* transitive — only the supplied file is inspected.
 	 * Nested includes are expected to flow back through requireLegacyTemplate()
@@ -3577,78 +3546,29 @@ class e107
 	 */
 	protected static function _extractLanConstantsFromTemplate($path)
 	{
-		$realpath = realpath($path);
-		$key = $realpath !== false ? $realpath : $path;
+		static $cache = null;
 
-		// Process-local memoisation — same path resolved repeatedly in one request.
-		static $local = array();
-		if(isset($local[$key]))
+		if($cache === null)
 		{
-			return $local[$key];
+			$cache = self::sourceCache('lantokens');
 		}
 
-		$sig = @hash_file('sha256', $path);
-		if($sig === false)
-		{
-			$local[$key] = array();
-			return $local[$key];
-		}
+		$names = $cache->get($path, array(__CLASS__, '_extractLanConstantsFromSource'));
 
-		$cacheKey = 'lantokens_' . hash('sha256', $key) . '_' . $sig;
+		return is_array($names) ? $names : array();
+	}
 
-		// APCu first if available + enabled.
-		$apcuActive = function_exists('apcu_fetch')
-			&& function_exists('apcu_enabled')
-			&& @apcu_enabled();
+	/**
+	 * A store for values worked out from source files, kept as files under e_CACHE.
+	 *
+	 * @param string $prefix names the kind of entry
+	 * @return \e107\Cache\SourceDerived
+	 */
+	private static function sourceCache($prefix)
+	{
+		$directory = defined('e_CACHE') ? rtrim(e_CACHE, '/\\').'/' : null;
 
-		if($apcuActive)
-		{
-			$fetched = apcu_fetch($cacheKey, $ok);
-			if($ok && is_array($fetched))
-			{
-				$local[$key] = $fetched;
-				return $fetched;
-			}
-		}
-
-		// File cache fallback under e_CACHE.
-		$cacheDir = defined('e_CACHE') ? e_CACHE : null;
-		$cacheFile = null;
-		if(!$apcuActive && $cacheDir && is_dir($cacheDir) && is_writable($cacheDir))
-		{
-			$cacheFile = rtrim($cacheDir, '/\\') . DIRECTORY_SEPARATOR . $cacheKey . '.php';
-			if(is_file($cacheFile))
-			{
-				$cached = @include $cacheFile;
-				if(is_array($cached))
-				{
-					$local[$key] = $cached;
-					return $cached;
-				}
-			}
-		}
-
-		$src = @file_get_contents($path);
-		if($src === false)
-		{
-			$local[$key] = array();
-			return $local[$key];
-		}
-
-		$names = self::_extractLanConstantsFromSource($src);
-
-		if($apcuActive)
-		{
-			@apcu_store($cacheKey, $names, 0);
-		}
-		elseif($cacheFile !== null)
-		{
-			$payload = "<?php\nreturn " . var_export($names, true) . ";\n";
-			self::writeFileAtomic($cacheFile, $payload);
-		}
-
-		$local[$key] = $names;
-		return $names;
+		return new \e107\Cache\SourceDerived($prefix, $directory, array(__CLASS__, 'writeFileAtomic'));
 	}
 
 	/**
@@ -4230,150 +4150,92 @@ class e107
 	 *
 	 * This method includes a language file and processes it based on its return type. For old-style files using define(),
 	 * it returns the result of the include operation (typically 1 for success). For new-style files returning an array,
-	 * it defines constants from the array and applies an English fallback if the current language is not English.
+	 * it defines constants from the array. For a file in any language but English, each phrase its English counterpart
+	 * has and it lacks is then defined, in English or, with the noLanguageSubs preference on, as its own name
+	 * ({@see \e107\Language\Fallback::fill()}).
 	 *
 	 * For modern language loading, consider using e107::lan(), e107::coreLan(), e107::plugLan(), or e107::themeLan()
 	 * as they provide more structured and maintainable options.
 	 *
 	 * @param string $path  The full path to the language file (e.g., 'e107_languages/English/lan_admin.php' or 'folder/Spanish/Spanish_global.php').
 	 * @param bool   $force [optional] If true, forces inclusion with include() instead of include_once(). Defaults to false.
-	 * @param string $lang  [optional] The language of the file (e.g., 'English', 'Spanish'). If empty, uses e_LANGUAGE or defaults to 'English'.
+	 * @param string $lang  [optional] Not read: the file's language is the one its path names.
 	 * @return bool|int|string Returns:
-	 *                      - false if the file is not readable or no fallback is available,
+	 *                      - false if the file is not readable,
 	 *                      - int (typically 1) for successful inclusion of old-style files,
 	 *                      - true for successful processing of new-style array-based files,
 	 *                      - string (empty '') if the include result is unset for old-style files.
 	 */
 	public static function includeLan($path, $force = false, $lang = '')
 	{
-
+		$fallback = self::getLanguageFallback();
 		$adminLanguage = self::getPref('adminlanguage');
 
 		if(deftrue('e_ADMIN_AREA') && !empty($adminLanguage))
 		{
-			$path = str_replace(e_LANGUAGE, $adminLanguage, $path);
-			$lang = $adminLanguage;
+			$path = $fallback->translatePath($path, e_LANGUAGE, $adminLanguage);
 		}
 
-		if(is_readable($path))
+		$ret = false;
+
+		if(is_file($path))
 		{
-			$ret = ($force) ? include($path) : include_once($path);
-		}
-		else
-		{
-			$ret = false;
+			try
+			{
+				$ret = ($force) ? include($path) : include_once($path);
+			}
+			catch(\Error $e)
+			{
+				$fallback->recover($path, true, $e);
+				$ret = '';
+			}
 		}
 
-		// Determine the language: use $lang if provided, otherwise fall back to e_LANGUAGE or 'English'
-		if ($lang)
+		$applied = is_array($ret);
+
+		if($applied)
 		{
-			$effectiveLang = $lang;
-		}
-		else
-		{
-			$effectiveLang = defined('e_LANGUAGE') ? e_LANGUAGE : 'English';
+			$fallback->defineTerms($ret);
 		}
 
-		if(is_array($ret))
-		{
-			self::includeLanArray($ret, $path, $effectiveLang);
+		$fallback->fill($path, (bool) self::getPref('noLanguageSubs', false), $applied);
 
+		if($applied)
+		{
 			return true; // New-style success indicator
 		}
-		elseif($effectiveLang !== 'English' && !self::getPref('noLanguageSubs', false)) // Fallback
-		{
-			self::includeLanArray(null, $path, $effectiveLang);
-		}
-
 
 		// Old-style behavior: return the include result or empty string if unset
 		return (isset($ret)) ? $ret : "";
 	}
 
 	/**
-	 * Helper method to process array-based language files and apply English fallback.
+	 * The fallback every language loader shares.
 	 *
-	 * Defines constants from the provided terms array and, for non-English languages, ensures all English
-	 * constants are defined as a fallback for any missing terms.
-	 *
-	 * @param array  $terms The array of language constants returned by the included file (e.g., ['LAN_FOO' => 'Bar']).
-	 * @param string $path  The path to the language file, used to determine the English fallback path.
-	 * @param string $lang  The language of the current file (e.g., 'Spanish'), used to decide if English fallback is needed.
-	 * @return void
+	 * @return \e107\Language\Fallback
 	 */
-	private static function includeLanArray($terms, $path, $lang)
+	public static function getLanguageFallback()
 	{
+		static $fallback = null;
 
-		static $english_terms = []; // Cache English fallback terms, keyed by resolved English path
-
-		// Define constants from the current language’s array first
-		if(!empty($terms) && is_array($terms))
+		if($fallback === null)
 		{
-			foreach($terms as $const => $value)
+			$report = (PHP_SAPI === 'cli') ? null : function ($message)
 			{
-				if(!defined($const))
-				{
-					define($const, $value);
-				}
-			}
+				trigger_error($message, E_USER_WARNING);
+			};
+
+			$folders = array('languages', defined('e_LANGUAGEDIR') ? basename(e_LANGUAGEDIR) : 'languages', 'lans');
+
+			$newReader = function ()
+			{
+				return new \e107\Language\PhraseFile();
+			};
+
+			$fallback = new \e107\Language\Fallback($newReader, self::sourceCache('langaps'), self::sourceCache('lanphrases'), $folders, $report);
 		}
 
-		if($lang === 'English')
-		{
-			return;
-		}
-
-		// Resolve the English fallback path. The language name appears only as
-		// the language directory ("languages/<lang>/") and/or the leading token
-		// of the language file ("<lang>.php" or "<lang>_*.php"), never elsewhere
-		// in a real e107 path. Rewriting just those positions (rather than every
-		// occurrence, as a blunt str_replace would) leaves a language name that
-		// also occurs in the docroot untouched. See issue #5682.
-		$quotedLang = preg_quote($lang, '#');
-		$english_path = preg_replace(
-			[
-				'#(languages/)' . $quotedLang . '/#',    // language directory segment
-				'#/' . $quotedLang . '(?=[._][^/]*$)#',  // language file token (last path segment only)
-			],
-			['${1}English/', '/English'],
-			$path
-		);
-
-		// The cache is keyed on this resolved English path, NOT basename($path):
-		// two files that share a basename but live in different directories
-		// (core ships lan_search.php and admin/lan_search.php, etc.) resolve to
-		// different English files and must not share a cache slot.
-
-		// Load English fallback if not already cached for this English path
-		if(!isset($english_terms[$english_path]))
-		{
-			if(is_readable($english_path))
-			{
-				$english_terms[$english_path] = include($english_path);
-				if(!is_array($english_terms[$english_path]))
-				{
-					$english_terms[$english_path] = [];
-				}
-			}
-			else
-			{
-				trigger_error("No English fallback found for: $english_path", E_USER_WARNING);
-				$english_terms[$english_path] = [];
-			}
-		}
-
-		// Define English constants only for terms still missing
-		if(!empty($english_terms[$english_path]))
-		{
-			foreach($english_terms[$english_path] as $const => $english_value)
-			{
-				if(!defined($const))
-				{
-					define($const, $english_value);
-					trigger_error("Missing $lang constant: $const in $path", E_USER_WARNING);
-				}
-			}
-		}
+		return $fallback;
 	}
 
 
@@ -4523,7 +4385,7 @@ class e107
 
 			if(e_ADMIN_AREA && !empty($adminLanguage))
 			{
-				$path = str_replace(e_LANGUAGE, $adminLanguage, $path);
+				$path = self::getLanguageFallback()->translatePath($path, e_LANGUAGE, $adminLanguage);
 			}
 
 			self::getMessage()->addDebug("Attempting to Load: ".$path);
@@ -4568,7 +4430,7 @@ class e107
 	 *
 	 * @param string $fname filename without the extension part (e.g. 'common' for common.php)
 	 * @param string $theme theme name, if null current theme will be used
-	 * @param boolean $flat false (default, preferred) Language folder structure; true - prepend Language to file name
+	 * @param boolean $flat false: languages/[Language]/[fname].php; true: languages/[Language]_[fname].php
 	 * @return bool|null
 	 */
 	public static function themeLan($fname = '', $theme = null, $flat = false)
@@ -4762,12 +4624,7 @@ class e107
 
 			if(!empty($url))
 			{
-				$primarySiteUrl = self::getPref('siteurl');
-
-				if(self::normaliseUrlHost($primarySiteUrl) !== '')
-				{
-					$url = str_replace(SITEURL, $primarySiteUrl, $url);
-				}
+				$url = str_replace(SITEURL, self::primarySiteUrl(), $url);
 
 				self::getJs()->addLink(array('rel'=>"canonical", "href" => $url));
 				self::meta('og:url', $url);
@@ -4788,6 +4645,18 @@ class e107
 		{
 			self::getMessage()->addInfo($message);
 		}
+	}
+
+	/**
+	 * The site's primary address: the Site URL preference when it names a host, else SITEURL, which is the request's address on the web but the stored preference itself under CLI.
+	 *
+	 * @return string
+	 */
+	public static function primarySiteUrl()
+	{
+		$siteUrl = (string) self::getPref('siteurl');
+
+		return self::normaliseUrlHost($siteUrl) !== '' ? $siteUrl : SITEURL;
 	}
 
 	/**
@@ -5298,8 +5167,8 @@ class e107
 	 * Returns the include_once error return if there is one
 	 * Otherwise returns an empty string.
 	 * Note - if the code knows precisely where the language file is located, use {@link getLan()}
-	 * $pref['noLanguageSubs'] can be set TRUE to prevent searching for the English files if
-	 * the files for the current site language don't exist.
+	 * When no file exists for the current language, the first one whose English counterpart
+	 * exists is filled from it, as {@see e107::includeLan()} fills any file.
 	 *
 	 * @param string $unitName
 	 * @param string $type predefined types are runtime|admin|theme
@@ -5340,25 +5209,21 @@ class e107
 			if (is_readable($s))
 			{
 				return self::includeLan($s);
-			//	$ret = include_once($s);
-			//	return (isset($ret)) ? $ret : "";
 			}
-		}
-		if ((e_LANGUAGE === 'English') || self::getPref('noLanguageSubs'))
-		{
-			return FALSE;		// No point looking for the English files twice
 		}
 
-		foreach ($searchPath as $s)			// Now look for the English files
+		$fallback = self::getLanguageFallback();
+
+		foreach ($searchPath as $s)			// Then for one whose English counterpart exists, for includeLan() to fill from
 		{
-			$s = str_replace(e_LANGUAGE, 'English', $s);
-			if (is_readable($s))
+			$english = $fallback->englishPath($s);
+
+			if ($english !== null && $english !== $s && is_readable($english))
 			{
-				return self::includeLan($s);
-			//	$ret = include_once($s);
-			//	return (isset($ret)) ? $ret : "";
+				return self::includeLan($s) ?: true;
 			}
 		}
+
 		return FALSE;		// Nothing found
 	}
 
@@ -6013,6 +5878,21 @@ class e107
 		}
 
 		return (string) $domain;
+	}
+
+	/**
+	 * Takes $basePath off the start of $path; a $path that does not start with it, and the same text further in, are left as they are.
+	 *
+	 * @param string $path a path or address, such as e_REQUEST_URI or a page a plugin offers
+	 * @param string $basePath a web path, such as e_HTTP
+	 * @return string
+	 */
+	public static function stripBasePath($path, $basePath)
+	{
+		$path = (string) $path;
+		$basePath = (string) $basePath;
+
+		return (strncmp($path, $basePath, strlen($basePath)) === 0) ? (string) substr($path, strlen($basePath)) : $path;
 	}
 
 	/**
