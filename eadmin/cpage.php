@@ -201,7 +201,7 @@ class page_admin_form_ui extends e_admin_form_ui
 
 			if($controller->getMode() === 'overview' && $controller->getDispatcher()->hasRouteAccess('overview/delete'))
 			{
-				$text .= $this->submit_image('menu_delete['.$id.']', $id, 'delete', LAN_DELETE.' [ ID: '.$id.' ]', array('class' => 'action delete btn btn-danger'));
+				$text .= $this->submit_image('etrigger_delete['.$id.']', $id, 'delete', LAN_DELETE.' [ ID: '.$id.' ]', array('class' => 'action delete btn btn-danger'));
 			}
 			return $text;
 		}
@@ -655,18 +655,6 @@ class page_admin_ui extends e_admin_ui
 			}
 
 			
-			if($mode === 'overview' && $this->getAction() === 'list' && !empty($_POST['menu_delete']) && $this->hasModeRouteAccess('delete')) // Delete a Page/Menu combination (or rather, remove it's data )
-			{
-				$key = key($_POST['menu_delete']);
-				
-				if($key)
-				{
-					//e107::getDb()->update('page',"menu_name = '' WHERE page_id=".intval($key)." LIMIT 1");
-					e107::getDb()->createQueryBuilder()->delete('page')
-						->where('page_id', (int) $key)->execute();
-				}
-			}
-
 			// USED IN Menu LIST/INLINE-EDIT MODE ONLY. 
 			if($this->getMode() === 'menu' && ($this->getAction() == 'list' || $this->getAction() == 'inline' || $this->getAction() == 'grid'))
 			{
@@ -795,7 +783,7 @@ class page_admin_ui extends e_admin_ui
 
 			if($this->getAction() === 'create' && $this->savedHalves()['page_'])
 			{
-				$this->fields['page_chapter']['writeParms']['ajax'] = array('src'=>e_SELF."?mode=page&action=chapter-change",'target'=>'tabadditional');
+				$this->fields['page_chapter']['writeParms']['ajax'] = array('src'=>e_SELF."?mode=page&action=chapter-change",'target'=>$this->customFieldsTabPane());
 			}
 
 			$this->holdFieldsToSavedHalves();
@@ -818,6 +806,7 @@ class page_admin_ui extends e_admin_ui
 				$model = $this->getModel();
 				$tabId = e107::getCustomFields()->getTabId();
 				$tabLabel = e107::getCustomFields()->getTabLabel();
+				$tabLink = $this->customFieldsTabLink();
 
 				$data = array(
 					'tabs'   => $this->getTabs(),
@@ -833,15 +822,15 @@ class page_admin_ui extends e_admin_ui
 				if(empty($text))
 				{
 					$text = ""; // There are no additional fields for the selected chapter.
-					$commands[] = $ajax->commandInvoke('a[href="#tab' . $tabId . '"]', 'fadeOut');
+					$commands[] = $ajax->commandInvoke($tabLink, 'fadeOut');
 				}
 				else
 				{
-					$commands[] = $ajax->commandInvoke('a[href="#tab' . $tabId . '"]', 'fadeInAdminTab');
+					$commands[] = $ajax->commandInvoke($tabLink, 'fadeInAdminTab');
 				}
 
-				$commands[] = $ajax->commandInvoke('a[href="#tab' . $tabId . '"]', 'html', array($tabLabel));
-				$commands[] = $ajax->commandInvoke('#tab' . $tabId, 'html', array($text));
+				$commands[] = $ajax->commandInvoke($tabLink, 'html', array($tabLabel));
+				$commands[] = $ajax->commandInvoke($this->customFieldsTabPane(), 'html', array($text));
 
 				$ajax->response($commands);
 				exit;
@@ -861,11 +850,26 @@ class page_admin_ui extends e_admin_ui
 			}
 			else
 			{
-				$tabId = e107::getCustomFields()->getTabId();
-				e107::css('inline', '.nav-tabs li a[href="#tab' . $tabId . '"] { display: none; }');
+				e107::css('inline', '.nav-tabs li ' . $this->customFieldsTabLink() . ' { display: none; }');
 			}
 
 			e107::getCustomFields()->setAdminUIConfig('page_fields',$this);
+		}
+
+		/**
+		 * @return string the selector of the custom fields tab's pane
+		 */
+		private function customFieldsTabPane()
+		{
+			return '#' . e107::getCustomFields()->getTabId();
+		}
+
+		/**
+		 * @return string the selector of the link that opens the custom fields tab
+		 */
+		private function customFieldsTabLink()
+		{
+			return 'a[href="' . $this->customFieldsTabPane() . '"]';
 		}
 
 		/**
@@ -1563,6 +1567,11 @@ class page_admin_ui extends e_admin_ui
 
 		public function afterDelete($deleted_data, $id, $deleted_check)
 		{
+			if(!$deleted_check)
+			{
+				return true;
+			}
+
 			if (e107::getDb()->createQueryBuilder()->from('menus')
 				->where('menu_path', $id)->count())
 			{
@@ -1575,10 +1584,11 @@ class page_admin_ui extends e_admin_ui
 				else
 				{
 					e107::getMessage()->addDebug(CUSLAN_78." ".$id.".");
+					return false;
 				}
 			}
 
-
+			return true;
 		}
 
 
