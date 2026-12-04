@@ -1036,9 +1036,10 @@ if(!defined('THEME') && !isset($_E107['no_theme']))
 {
 	$dbg->logTime('Find/Load Theme');
 
-	if (e_ADMIN_AREA && vartrue($pref['admintheme']))
+	// LITE MODIFICATION: upstream PR #7035 (pending merge)
+	if (e_ADMIN_AREA)
 	{
-		e_theme::initTheme($pref['admintheme']);
+		e_theme::initTheme(e107::getThemeInfo('admin'));
 	}
 	elseif (deftrue('USERTHEME') && e_ADMIN_AREA === false)
 	{
@@ -1082,13 +1083,19 @@ if(!isset($_E107['no_theme']))
 	if(e_ADMIN_AREA)
 	{
 		$dbg->logTime('Loading Admin Theme');
-		if(file_exists(THEME.'admin_theme.php') && !deftrue('e_MENUMANAGER_ACTIVE')) // no admin theme when previewing.
+		// LITE MODIFICATION: upstream PR #7035 (pending merge)
+		if(deftrue('e_MENUMANAGER_ACTIVE')) // no admin theme when previewing.
 		{
-			require_once (THEME.'admin_theme.php');
+			require_once (THEME.'theme.php');
 		}
 		else
 		{
-			require_once (THEME.'theme.php');
+			if($adminStyle = e107::getTheme('current')->getAdminStyle())
+			{
+				e107::css('theme', $adminStyle);
+			}
+
+			require_once (file_exists(THEME.'admin_theme.php') ? THEME.'admin_theme.php' : THEME.'theme.php');
 		}
 	}
 	else

@@ -78,6 +78,13 @@ class e_theme
 			$this->load($options['force']);
 		}
 
+		// LITE MODIFICATION: upstream PR #7035 (pending merge)
+		$adminStyle = $this->getAdminStyle();
+
+		if($adminStyle !== null)
+		{
+			$this->_admincss = $adminStyle;
+		}
 
 
 	}
@@ -198,6 +205,18 @@ class e_theme
 			$themeXMLData = $this->get('css');
 		}
 
+		// LITE MODIFICATION: upstream PR #7035 (pending merge)
+		return self::inScope($themeXMLData, $scope);
+
+	}
+
+	/**
+	 * @param array|false $themeXMLData library or css entries as parsed from theme.xml
+	 * @param string $scope front | admin | all | wysiwyg
+	 * @return array the entries in that scope, keyed by name, without their scope
+	 */
+	private static function inScope($themeXMLData, $scope)
+	{
 		$ret = [];
 
 		if(empty($themeXMLData))
@@ -231,6 +250,49 @@ class e_theme
 
 		return $ret;
 
+	}
+
+	// LITE MODIFICATION: upstream PR #7035 (pending merge)
+	/**
+	 * Whether a theme can be the admin theme: installed, named with A-Z, a-z, 0-9, _ and - only, and declaring an admin-scope stylesheet in its theme.xml or shipping an admin_theme.php.
+	 *
+	 * @param string $folder theme folder name
+	 * @return bool
+	 */
+	public function hasAdminSide($folder)
+	{
+		if(!is_string($folder) || !preg_match('/^[A-Za-z0-9_-]+$/D', $folder) || empty($this->_data[$folder]) || !is_readable(e_THEME.$folder.'/theme.php'))
+		{
+			return false;
+		}
+
+		$css = isset($this->_data[$folder]['css']) ? $this->_data[$folder]['css'] : false;
+
+		return !empty(self::inScope($css, 'admin')) || is_readable(e_THEME.$folder.'/admin_theme.php');
+	}
+
+	/**
+	 * The admin skin this theme renders with: the stored admincss when the theme declares it as an admin-scope stylesheet, otherwise the first one it declares.
+	 *
+	 * @return string|null null when the theme declares no admin-scope stylesheet
+	 */
+	public function getAdminStyle()
+	{
+		$declared = $this->getScope('css', 'admin');
+
+		if(empty($declared))
+		{
+			return null;
+		}
+
+		if(is_string($this->_admincss) && isset($declared[$this->_admincss]))
+		{
+			return $this->_admincss;
+		}
+
+		reset($declared);
+
+		return (string) key($declared);
 	}
 
 	/**
@@ -1265,7 +1327,9 @@ class e_theme
 
 		if(deftrue('e_ADMIN_AREA'))
 		{
-			define('THEME_STYLE', $pref['admincss']);
+			// LITE MODIFICATION: upstream PR #7035 (pending merge)
+			$adminStyle = e107::getTheme('current')->getAdminStyle();
+			define('THEME_STYLE', ($adminStyle !== null) ? $adminStyle : varset($pref['admincss']));
 			self::initThemeLayout();  // the equivalent for frontend is in header_default.php
 		}
 		elseif(!empty($pref['themecss']) && (file_exists(THEME.$pref['themecss']) || strpos($pref['themecss'],'https') === 0))
@@ -2121,6 +2185,13 @@ class themeHandler
 	{
 		$ns = e107::getRender();
 		$pref = e107::getPref();
+		// LITE MODIFICATION: upstream PR #7035 (pending merge)
+
+		if($mode === self::RENDER_ADMINPREFS && ($adminStyle = e107::getTheme('admin')->getAdminStyle()) !== null)
+		{
+			$pref['admincss'] = $adminStyle;
+		}
+
 		$frm = e107::getForm();
 		$tp = e107::getParser();
 
@@ -3060,10 +3131,13 @@ class themeHandler
 		$parms = [];
 		$parms['path'] = e_THEME . $theme['path'] . '/';
 		$parms['block-class'] = 'admin-css-selector col-md-3';
+		// LITE MODIFICATION: upstream PR #7035 (pending merge)
+		$parms['placeholder'] = true;
 
 		foreach($theme['css'] as $val)
 		{
-			if(empty($val['thumbnail']))
+			// LITE MODIFICATION: upstream PR #7035 (pending merge)
+			if(empty($val['thumbnail']) && $mode !== self::RENDER_ADMINPREFS)
 			{
 				continue;
 			}

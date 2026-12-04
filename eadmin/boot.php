@@ -282,11 +282,7 @@ $e107_var = array();
  */
 function e_admin_menu($title, $active_page, $e107_vars, $tmpl = array(), $sub_link = false, $sortlist = false)
 {
-	if (!$tmpl)
-	{
-		$tmpl = e107::getCoreTemplate('admin', 'menu', false);
-	}
-
+	// LITE MODIFICATION: upstream PR #7035 (pending merge)
 	return e107::getNav()->admin($title, $active_page, $e107_vars, $tmpl, $sub_link , $sortlist );
 }
 

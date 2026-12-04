@@ -113,7 +113,8 @@ if (varset($e107_popup) != 1)
 	//NEW - Iframe mod
 	if (!deftrue('e_IFRAME'))
 	{
-		$ADMIN_FOOTER = e107::getCoreTemplate('admin', 'footer', false);
+		// LITE MODIFICATION: upstream PR #7035 (pending merge)
+		$ADMIN_FOOTER = e107::getCoreTemplate('admin', 'footer', 'admin');
 		e107::renderLayout($ADMIN_FOOTER, ['sc'=>'admin']);
 	}
 

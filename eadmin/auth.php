@@ -24,28 +24,7 @@ e107::getDebug()->logTime('(Start auth.php)');
 
 define('e_CAPTCHA_FONTCOLOR','#F9A533');
 
-// Required for a clean v1.x -> v2 upgrade. 
-$core = e107::getConfig();
-$adminTheme = $core->get('admintheme');
-// LITE MODIFICATION: force Lite admin theme (backend/dashboard/admin-exas-core.css)
-if($adminTheme !== 'backend')
-{
-	$core->update('admintheme', 'backend');
-	$core->update('adminstyle', 'dashboard');
-	$core->update('admincss', 'css/admin-exas-core.css');
-	$core->set('e_jslib_core',array('prototype' => 'none', 'jquery'=> 'auto'));
-	$core->save();	
-	e107::getRedirect()->redirect(e_SELF);		
-}
-
-$admincss = trim($core->get('admincss'));
-if(empty($admincss) || $admincss === 'style.css'|| $admincss === 'admin_dark.css' || $admincss === 'admin_light.css')
-{
-	$core->update('admincss','css/modern-light.css');
-	$core->save(false,true);
-	e107::getRedirect()->redirect(e_SELF);
-}
-
+// LITE MODIFICATION: upstream PR #7035 (pending merge)
 // Check Admin-Perms for current language and redirect if necessary. 
 if(USER && !getperms('0') && vartrue($pref['multilanguage']) && !getperms(e_LANGUAGE) && empty($_E107['no_language_perm_check']))
 {
