@@ -47,8 +47,6 @@ if ($inlinecss)
 	e107::css("inline", $inlinecss);
 }
  
-$adminStyle = e107::pref('core', 'admincss', 'css/bootstrap-dark.min.css');
-e107::css('theme', $adminStyle);
 e107::css('theme', 'admin_style.css');
 e107::css('theme', 'ie_all.css', null, 'all', "<!--[if IE]>", "<![endif]-->");
 
