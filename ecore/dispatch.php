@@ -13,7 +13,10 @@
 if (!defined('e107_INIT')) { exit; }
 
 $routedRequest = \e107\Http\Request::fromGlobals($_SERVER);
-$routeMatch = (new \e107\Routing\RouteTable(require(e_CORE.'routes.php')))->match($routedRequest);
+// LITE MODIFICATION: upstream PR #6976 (pending merge)
+$routeTable = require(e_CORE.'route_table.php');
+$routeMatch = $routeTable->match($routedRequest);
+unset($routeTable);
 
 if($routeMatch !== null)
 {

@@ -59,4 +59,16 @@ final class RouteTable
 
 		return null;
 	}
+	// LITE MODIFICATION: upstream PR #6976 (pending merge)
+
+	/**
+	 * @param string $name
+	 * @return RouteMatch|null the route called $name, taken whatever the request; null when the table holds none
+	 */
+	public function named($name)
+	{
+		$name = (string) $name;
+
+		return isset($this->routes[$name]) ? $this->routes[$name]->toMatch() : null;
+	}
 }
