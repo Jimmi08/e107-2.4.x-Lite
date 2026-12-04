@@ -1,0 +1,52 @@
+# Upstream PRs applied to Lite before upstream merge
+
+Living file. Updated by every upstream sync. Branch: `upstream-prs-2026-12-04`. Upstream: `e107inc/e107`.
+
+## Rules
+
+- A PR merged into upstream `master` unchanged → at the next sync remove its `upstream PR #N` markers and take the files from upstream; status `merged upstream`.
+- A PR merged with changes → STOP at its markers during the sync; decide.
+- A PR still open → keep its markers. If its head SHA changed upstream, report it.
+- A PR that fails testing → `git revert` its commit; status `rejected`. Dependent Lite commits listed under the PR are reverted together with it.
+- Files of a PR inside directories that the sync takes fully from upstream (e.g. `ethemes/bootstrap3/`) must be re-checked against this registry before that directory is replaced.
+- A skipped PR has no commit and no markers. Re-check it when its head SHA changes upstream.
+
+Marker text: `LITE MODIFICATION: upstream PR #N (pending merge)` (`//` in PHP/JS, `/* */` in CSS, `<!-- -->` in XML).
+
+## Registry
+
+| PR | Title | Upstream URL | Head SHA applied | Lite commit | Status | Files (Lite paths) | Files without marker |
+|---|---|---|---|---|---|---|---|
+| #6895 | fix(plugin_class): pass plugin path to getPluginRecord() in install_plugin_xml() | https://github.com/e107inc/e107/pull/6895 | `b59be56ec4ce5a333e86bbdab96e4c3dbc561bf4` | `48d6f33e6` | testing | `ehandlers/plugin_class.php` | — |
+| #6985 | fix(news): remove the news category Manager field that nothing reads | https://github.com/e107inc/e107/pull/6985 | `a1edce4cc38d58b93a0c18e20623f6216bfd20a4` | `6fe99718c` | testing | `eadmin/newspost.php` | — |
+| #7028 | feat(page): fall back to the Meta image for related pages with no menu image | https://github.com/e107inc/e107/pull/7028 | `04a54aa4bb378c156c1310f6f6856a9852cfbbed` | `6bbfc0766` | testing | `eplugins/page/e_related.php`, `eplugins/page/plugin.xml` | — |
+| #7007 | fix(perms): pass an empty code for any admin and save one perm format | https://github.com/e107inc/e107/pull/7007 | `405c35072b3d913dcfe168dd67e9982d9038a60b` | `c77e98d66` | testing | `eadmin/users.php`, `ehandlers/user_handler.php` | — |
+| #7009 | fix(lancheck): report a language file PHP cannot parse | https://github.com/e107inc/e107/pull/7009 | `a51156732466c1ae8a0eb44dfacbd63375274735` | `7e00df1c4` | testing | `eadmin/lancheck.php`, `ehandlers/Shims/Internal/ParseErrorTrait.php` (new), `ehandlers/Shims/InternalShimsTrait.php`, `elanguages/English/admin/lan_lancheck.php` | — |
+| #6983 | feat(featurebox): custom fields per item, defined on the category | https://github.com/e107inc/e107/pull/6983 | `917a92cf92c27e9b394c57ad127ee4e8e6ee5074` | `b6405af6c` | testing | `eplugins/featurebox/admin_config.php`, `eplugins/featurebox/featurebox_setup.php`, `eplugins/featurebox/featurebox_sql.php`, `eplugins/featurebox/includes/item.php`, `eplugins/featurebox/languages/English_admin_featurebox.php`, `eplugins/featurebox/plugin.xml` | `eplugins/featurebox/featurebox_sql.php` — SQL after `<?php exit; ?>`, a comment would land inside `CREATE TABLE` |
+| #7016 | feat(ssl): list stored http:// leftovers and ask browsers to upgrade them under Use SSL only | https://github.com/e107inc/e107/pull/7016 | `a23d58b1f9d6a4178ffd5ae9950d67d134bd1eef` | `2c9fa4673` | testing | `class2.php`, `eadmin/db.php`, `elanguages/English/admin/lan_db.php` | — |
+| #7022 | fix(online): leave the SEF feed out of flood counting, and answer 429 and 403 | https://github.com/e107inc/e107/pull/7022 | `52b582e1ff5e3788c4174188e8104f6ed88a0512` (not applied) | — | skipped — conflicts with upstream master | would change: `class2.php`, `ehandlers/application.php`, `ehandlers/iphandler_class.php`, `ehandlers/online_class.php`, `eplugins/rss_menu/e_url.php`, `eplugins/rss_menu/plugin.xml` | — |
+| #6976 | fix(front): real 404 and 500 statuses for a failed dispatch, with the error pages on the route table | https://github.com/e107inc/e107/pull/6976 | `af85f2c451eea1f04143127b7ae8578ffa2c11a5` | `817683990` | testing | `ecore/controllers/system/error.php`, `ecore/dispatch.php`, `ecore/route_table.php` (new), `ecore/routes.php`, `ehandlers/Routing/Route.php`, `ehandlers/Routing/RouteMatch.php`, `ehandlers/Routing/RouteTable.php`, `ehandlers/System/ErrorPage.php` (new), `ehandlers/application.php` | — |
+| #6973 | feat(tinymce4): serve the editor engine from the site | https://github.com/e107inc/e107/pull/6973 | `8020e0616718e7bd75c1b0af189d1773d39751de` | `7a9b28c2f` | testing | `ehandlers/js_manager.php`, `eplugins/tinymce4/e_footer.php`, `eplugins/tinymce4/engines/.gitattributes` (new), `eplugins/tinymce4/plugin.xml` | `eplugins/tinymce4/engines/tinymce4/` — 86 vendored files (TinyMCE 4 engine: min.js, css, fonts, images), byte-identical to the PR |
+| #7035 | feat(admin): let the admin theme override the admin templates from its templates/ folder | https://github.com/e107inc/e107/pull/7035 | `db147e97ef7648686bf884697e5e5d5317a64208` | `ed835064d` | testing | `class2.php`, `eadmin/auth.php`, `eadmin/boot.php`, `eadmin/footer.php`, `eadmin/header.php`, `eadmin/theme.php`, `ecore/shortcodes/batch/admin_shortcodes.php`, `ehandlers/e107_class.php`, `ehandlers/e_render_class.php`, `ehandlers/js_manager.php`, `ehandlers/library_manager.php`, `ehandlers/sitelinks_class.php`, `ehandlers/theme_handler.php`, `elanguages/English/admin/lan_theme.php`, `ethemes/bootstrap3/admin_theme.php` | — |
+
+## Notes per PR
+
+### #7022 — skipped
+- The PR is based on `784303bd` and does not know `e_url::routeRequest()` and the path-only retry from `c5c5667e4` (upstream #7026), which Lite already has. It conflicts with upstream `master` itself in `e107_handlers/application.php` (`e_url::run()`).
+- Head SHA at the time of the skip: `52b582e1ff5e3788c4174188e8104f6ed88a0512`. Re-check when upstream updates the PR.
+- `eplugins/rss_menu/plugin.xml` is already at version 1.4.2 in Lite; that part of the PR is a no-op.
+- Dropped by rule (not in Lite): `e107_plugins/_blank/e_url.php`, `e107_plugins/_blank/plugin.xml`, `e107_tests/*`.
+
+### #6983 — accepted marker deviations
+- `eplugins/featurebox/featurebox_sql.php`: no marker (SQL after `<?php exit; ?>`).
+- `eplugins/featurebox/featurebox_setup.php`: marker above the `createTableRaw()` statement, because the changed line is inside an SQL string.
+
+### #7035 — dependent Lite commit and removed Lite markers
+- Dependent Lite commit `5b4981179` "backend: core loads the admin skin (needs upstream PR #7035)" — `ethemes/backend/admin_theme.php` (Lite-only theme, no marker). If #7035 is rejected, revert both commits together (`5b4981179` first, then `ed835064d`).
+- #7035 contains upstream #7031 (its base branch is `e107help/5722`). Do not apply #7031 separately.
+- Three older Lite markers were removed by instruction, because #7035 does the same thing properly:
+  - `eadmin/auth.php` — `// LITE MODIFICATION: force Lite admin theme (backend/dashboard/admin-exas-core.css)` (whole block removed, as in the PR);
+  - `eadmin/header.php` — `// LITE MODIFICATION: admin template override allowed.` (`header`, `modal`);
+  - `ecore/shortcodes/batch/admin_shortcodes.php` — `// LITE MODIFICATION: admin template override allowed.` with its comment block (`nav`).
+- If #7035 is rejected, `git revert` restores these three Lite blocks.
+- `ethemes/bootstrap3/admin_theme.php` is changed by this PR and lies in a directory the sync takes fully from upstream.
