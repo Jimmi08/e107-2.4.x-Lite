@@ -46,6 +46,8 @@
 		public $positions	= array();
 		protected $areas = array();
 		protected $renderedPanels = array();
+		/** @var adminstyle_infopanel|null renders the admin home when the admin theme has no dashboard template */
+		protected $fallback = null;
 		static $userAdminPanelArray = array();
 		static $fullAdminPanelArray = array();
 		//static $fullPluginPanelArray = array(); not needed, personalization is not used for plugins
@@ -63,8 +65,19 @@
 		{
 			//	parent::__construct();
 
-			$this->positions = (array) e107::getTemplate(false, 'dashboard', 'positions');
+			// Only an admin theme that ships dashboard_template.php has positions.
+			$positions = e107::getTemplate(false, 'dashboard', 'positions');
+			$this->positions = is_array($positions) ? array_filter($positions, 'is_array') : array();
 			$this->areas = array_keys($this->positions);
+
+			if (empty($this->positions)) {
+				// No dashboard template in the admin theme: the admin home renders as infopanel.
+				// Created here, where admin.php creates a style, so its scripts and form handling run as usual.
+				require_once(e_ADMIN . 'includes/infopanel.php');
+				$this->fallback = new adminstyle_infopanel;
+
+				return;
+			}
 
 			self::$adminPref = e107::getConfig()->get('adminpref', 0);
 
@@ -673,6 +686,12 @@
 		 */
 		public function render()
 		{
+
+			if ($this->fallback !== null) {
+				$this->fallback->render();
+
+				return;
+			}
 
 			$mes = e107::getMessage();
 
