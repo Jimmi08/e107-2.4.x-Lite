@@ -1090,9 +1090,9 @@ if(!isset($_E107['no_theme']))
 		}
 		else
 		{
-			if($adminStyle = e107::getTheme('current')->getAdminStyle())
+			if($adminCss = e107::getTheme('current')->getAdminCss())
 			{
-				e107::css('theme', $adminStyle);
+				e107::css('theme', $adminCss);
 			}
 
 			require_once (file_exists(THEME.'admin_theme.php') ? THEME.'admin_theme.php' : THEME.'theme.php');

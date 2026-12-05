@@ -79,11 +79,11 @@ class e_theme
 		}
 
 		// LITE MODIFICATION: upstream PR #7035 (pending merge)
-		$adminStyle = $this->getAdminStyle();
+		$adminCss = $this->getAdminCss();
 
-		if($adminStyle !== null)
+		if($adminCss !== null)
 		{
-			$this->_admincss = $adminStyle;
+			$this->_admincss = $adminCss;
 		}
 
 
@@ -276,7 +276,7 @@ class e_theme
 	 *
 	 * @return string|null null when the theme declares no admin-scope stylesheet
 	 */
-	public function getAdminStyle()
+	public function getAdminCss()
 	{
 		$declared = $this->getScope('css', 'admin');
 
@@ -1328,8 +1328,8 @@ class e_theme
 		if(deftrue('e_ADMIN_AREA'))
 		{
 			// LITE MODIFICATION: upstream PR #7035 (pending merge)
-			$adminStyle = e107::getTheme('current')->getAdminStyle();
-			define('THEME_STYLE', ($adminStyle !== null) ? $adminStyle : varset($pref['admincss']));
+			$adminCss = e107::getTheme('current')->getAdminCss();
+			define('THEME_STYLE', ($adminCss !== null) ? $adminCss : varset($pref['admincss']));
 			self::initThemeLayout();  // the equivalent for frontend is in header_default.php
 		}
 		elseif(!empty($pref['themecss']) && (file_exists(THEME.$pref['themecss']) || strpos($pref['themecss'],'https') === 0))
@@ -1477,6 +1477,25 @@ class themeHandler
 //	const RENDER_THUMBNAIL = 0;
 	const RENDER_SITEPREFS = 1;
 	const RENDER_ADMINPREFS = 2;
+
+	// LITE MODIFICATION: upstream PR #7035 (pending merge)
+	/**
+	 * The dashboard style admin.php renders for a stored adminstyle: that style, or infopanel when it is retired or has no file in e107_admin/includes/.
+	 *
+	 * @param string|null $style the stored adminstyle
+	 * @return string
+	 */
+	public static function getAdminStyle($style)
+	{
+		$style = (string) $style;
+
+		if(in_array($style, array('cascade', 'beginner'), true) || !is_readable(e_ADMIN.'includes/'.$style.'.php'))
+		{
+			return 'infopanel';
+		}
+
+		return $style;
+	}
 
 
 	/* constructor */
@@ -2187,9 +2206,9 @@ class themeHandler
 		$pref = e107::getPref();
 		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 
-		if($mode === self::RENDER_ADMINPREFS && ($adminStyle = e107::getTheme('admin')->getAdminStyle()) !== null)
+		if($mode === self::RENDER_ADMINPREFS && ($adminCss = e107::getTheme('admin')->getAdminCss()) !== null)
 		{
-			$pref['admincss'] = $adminStyle;
+			$pref['admincss'] = $adminCss;
 		}
 
 		$frm = e107::getForm();
@@ -2472,13 +2491,16 @@ class themeHandler
 						$file = e107::getFile();
 
 						$adminstyles = $file->get_files(e_ADMIN."includes");
+						// LITE MODIFICATION: upstream PR #7035 (pending merge)
+						$adminstyle = self::getAdminStyle(varset($pref['adminstyle']));
 
 						$astext = "\n<select id='mode2' name='adminstyle' class='form-control input-medium'>\n";
 
 						foreach ($adminstyles as $as)
 						{
 							$style = str_replace(".php", "", $as['fname']);
-							$astext .= "<option value='{$style}' ".($pref['adminstyle'] == $style ? " selected='selected'" : "").">".$style."</option>\n";
+							// LITE MODIFICATION: upstream PR #7035 (pending merge)
+							$astext .= "<option value='{$style}' ".($adminstyle == $style ? " selected='selected'" : "").">".$style."</option>\n";
 						}
 						$astext .= "</select>";
 

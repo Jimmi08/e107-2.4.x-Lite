@@ -55,10 +55,8 @@ e107::loadAdminIcons(); // Needs to be loaded before infopanel AND in boot.php
 
 $e_sub_cat = 'main';
 
-if (varset($pref['adminstyle'])=='cascade' || varset($pref['adminstyle'])=='beginner') // Deprecated Admin-include. 
-{
-    $pref['adminstyle'] = 'infopanel'; 
-}
+// LITE MODIFICATION: upstream PR #7035 (pending merge)
+$pref['adminstyle'] = themeHandler::getAdminStyle(varset($pref['adminstyle']));
 
 // LITE MODIFICATION: 'dashboard' added to the adminstyle whitelist.
 // Upstream allows only ['infopanel','flexpanel'] for require_once,
@@ -101,7 +99,7 @@ e107::getDebug()->logTime('(Start Admin Checks)');
 e107::getDebug()->logTime('(After Admin Checks)');
 $mes = e107::getMessage();
 
-if (!isset($pref['adminstyle'])) $pref['adminstyle'] = 'infopanel';		// Shouldn't be needed - but just in case
+// LITE MODIFICATION: upstream PR #7035 (pending merge)
 
 
 

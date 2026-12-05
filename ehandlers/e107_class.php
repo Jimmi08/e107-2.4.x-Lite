@@ -3393,7 +3393,7 @@ class e107
 
 		$kadmin = 'css/kadmin.css';
 
-		if(self::getPref('admincss') === $kadmin && self::getTheme('admin')->getAdminStyle() === $kadmin)
+		if(self::getPref('admincss') === $kadmin && self::getTheme('admin')->getAdminCss() === $kadmin)
 		{
 			$ADMIN_ICONS_TEMPLATE['ADMIN_INSTALLPLUGIN_ICON']   = "<i class='fa fa-cog fa-2x fa-fw'></i>";
 			$ADMIN_ICONS_TEMPLATE['ADMIN_UNINSTALLPLUGIN_ICON'] = "<i class='fa fa-times fa-2x fa-fw'></i>";
