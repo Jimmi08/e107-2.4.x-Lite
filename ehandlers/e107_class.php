@@ -157,6 +157,44 @@ class e107
 
 	protected static $_breadcrumb = array();
 
+	/**
+	 * Old names still read by legacy themes, by the language file whose phrases they name; {@see e107::includeLan()} defines them once that file has loaded.
+	 *
+	 * @var array<string, array<string, string>>
+	 */
+	private static $legacyLanAliases = array(
+		'lan_contact.php' => array(
+			'LANCONTACT_00' => 'LAN_CONTACT_00',
+			'LANCONTACT_01' => 'LAN_CONTACT_01',
+			'LANCONTACT_02' => 'LAN_CONTACT_02',
+			'LANCONTACT_03' => 'LAN_CONTACT_03',
+			'LANCONTACT_04' => 'LAN_CONTACT_04',
+			'LANCONTACT_05' => 'LAN_CONTACT_05',
+			'LANCONTACT_06' => 'LAN_CONTACT_06',
+			'LANCONTACT_07' => 'LAN_CONTACT_07',
+			'LANCONTACT_08' => 'LAN_CONTACT_08',
+			'LANCONTACT_09' => 'LAN_CONTACT_09',
+			'LANCONTACT_10' => 'LAN_CONTACT_10',
+			'LANCONTACT_11' => 'LAN_CONTACT_11',
+			'LANCONTACT_12' => 'LAN_CONTACT_12',
+			'LANCONTACT_13' => 'LAN_CONTACT_13',
+			'LANCONTACT_14' => 'LAN_CONTACT_14',
+			'LANCONTACT_15' => 'LAN_CONTACT_15',
+			'LANCONTACT_16' => 'LAN_CONTACT_16',
+			'LANCONTACT_17' => 'LAN_CONTACT_17',
+			'LANCONTACT_18' => 'LAN_CONTACT_18',
+			'LANCONTACT_19' => 'LAN_CONTACT_19',
+			'LANCONTACT_20' => 'LAN_CONTACT_20',
+			'LANCONTACT_21' => 'LAN_CONTACT_21',
+			'LANCONTACT_22' => 'LAN_CONTACT_22',
+			'LANCONTACT_23' => 'LAN_CONTACT_23',
+			'LANCONTACT_24' => 'LAN_CONTACT_24',
+		),
+		'lan_fpw.php' => array(
+			'LAN_112' => 'LAN_FPW22',
+		),
+	);
+
 
 
 	/**
@@ -914,6 +952,7 @@ class e107
 
 		$ret['CACHE_DB_DIRECTORY'] 			= $ret['CACHE_DIRECTORY'].'db/';
 		$ret['CACHE_URL_DIRECTORY'] 		= $ret['CACHE_DIRECTORY'].'url/';
+		$ret['CACHE_SOURCE_DIRECTORY'] 		= $ret['CACHE_DIRECTORY'].'source/';
 
 		$ret['AVATARS_UPLOAD_DIRECTORY'] 	= $ret['AVATARS_DIRECTORY'].'upload/';
 		$ret['AVATARS_DEFAULT_DIRECTORY'] 	= $ret['AVATARS_DIRECTORY'].'default/';
@@ -1960,6 +1999,36 @@ class e107
 			return self::getSingleton('e_file');
 		}
 		return self::getObject('e_file');
+	}
+
+	/**
+	 * The gate every request to the e107 project's own services passes: built for each call from the settings as they are then, unless a test has registered one in its place.
+	 *
+	 * @return \e107\Outbound\Gate
+	 */
+	public static function getOutboundGate()
+	{
+		$registered = self::getRegistry('core/e107/singleton/e107\Outbound\Gate');
+
+		if($registered !== null)
+		{
+			return $registered;
+		}
+
+		$addresses = array();
+
+		if(defined('ADMINFEED'))
+		{
+			$addresses[\e107\Outbound\Endpoints::NEWS_FEED] = ADMINFEED;
+		}
+
+		if(defined('ADDONFEED'))
+		{
+			$addresses[\e107\Outbound\Endpoints::PLUGIN_FEED] = ADDONFEED;
+			$addresses[\e107\Outbound\Endpoints::THEME_FEED] = ADDONFEED;
+		}
+
+		return new \e107\Outbound\Gate(self::getConfig(), new \e107\Outbound\Endpoints($addresses), self::getFile(), new \e107\Outbound\Attempts(new \e107\Cache\Stamp(e_CACHE)));
 	}
 
 	/**
@@ -3570,14 +3639,14 @@ class e107
 	}
 
 	/**
-	 * A store for values worked out from source files, kept as files under e_CACHE.
+	 * A store for values worked out from source files, kept as files in the source cache folder that {@see ecache::clearAll()} empties as 'source'.
 	 *
 	 * @param string $prefix names the kind of entry
 	 * @return \e107\Cache\SourceDerived
 	 */
 	private static function sourceCache($prefix)
 	{
-		$directory = defined('e_CACHE') ? rtrim(e_CACHE, '/\\').'/' : null;
+		$directory = defined('e_CACHE') ? self::getInstance()->get_override_rel('CACHE_SOURCE') : null;
 
 		return new \e107\Cache\SourceDerived($prefix, $directory, array(__CLASS__, 'writeFileAtomic'));
 	}
@@ -3741,7 +3810,7 @@ class e107
 	 */
 	public static function getCoreTemplate($id, $key = null, $override = true, $merge = false, $info = false)
 	{
-		$reg_path = 'core/e107/templates/'.$id.($override ? '/ext' : '').($override === 'admin' ? '/admin' : '');
+		$reg_path = self::templateRegistryPath('core/e107/templates/'.$id, $override);
 		$path = self::coreTemplatePath($id, $override);
 		$id = str_replace('/', '_', $id);
 		$ret = self::_getTemplate($id, $key, $reg_path, $path, $info);
@@ -3771,6 +3840,30 @@ class e107
 		}
 
 		return (is_array($ret_core) && is_array($ret) ? array_merge($ret_core, $ret) : $ret);
+	}
+
+	/**
+	 * One registry slot per theme folder a lookup resolves to; the front theme's keeps the bare '/ext' slot.
+	 *
+	 * @param string $regPath the slot of the template read without a theme override
+	 * @param bool|string $override see {@see e107::getThemeInfo()}
+	 * @return string
+	 */
+	private static function templateRegistryPath($regPath, $override)
+	{
+		if(!$override)
+		{
+			return $regPath;
+		}
+
+		if($override === 'admin')
+		{
+			return $regPath.'/ext/admin';
+		}
+
+		$folder = self::getThemeInfo($override);
+
+		return $regPath.'/ext'.($folder === self::getThemeInfo('front') ? '' : '/theme/'.$folder);
 	}
 
 	/**
@@ -3811,8 +3904,7 @@ class e107
 			$id = $plug_name;
 		}
 
-		$reg_path = 'plugin/'.$plug_name.'/templates/'.$id;
-		$reg_path .= ($override) ? '/ext' : '';
+		$reg_path = self::templateRegistryPath('plugin/'.$plug_name.'/templates/'.$id, $override);
 
 		$path = self::templatePath($plug_name, $id, $override);
 
@@ -4163,7 +4255,8 @@ class e107
 	 * it returns the result of the include operation (typically 1 for success). For new-style files returning an array,
 	 * it defines constants from the array. For a file in any language but English, each phrase its English counterpart
 	 * has and it lacks is then defined, in English or, with the noLanguageSubs preference on, as its own name
-	 * ({@see \e107\Language\Fallback::fill()}).
+	 * ({@see \e107\Language\Fallback::fill()}). Old names that legacy themes still read for its phrases, such as
+	 * LANCONTACT_03 for LAN_CONTACT_03, are then defined as well, unless something defined them first.
 	 *
 	 * For modern language loading, consider using e107::lan(), e107::coreLan(), e107::plugLan(), or e107::themeLan()
 	 * as they provide more structured and maintainable options.
@@ -4211,6 +4304,8 @@ class e107
 
 		$fallback->fill($path, (bool) self::getPref('noLanguageSubs', false), $applied);
 
+		self::defineLegacyLanAliases($path);
+
 		if($applied)
 		{
 			return true; // New-style success indicator
@@ -4218,6 +4313,22 @@ class e107
 
 		// Old-style behavior: return the include result or empty string if unset
 		return (isset($ret)) ? $ret : "";
+	}
+
+	/**
+	 * Defines the old names {@see e107::$legacyLanAliases} lists for a language file, each not defined yet whose phrase is.
+	 *
+	 * @param string $path the language file, in any language
+	 * @return void
+	 */
+	private static function defineLegacyLanAliases($path)
+	{
+		$file = basename($path);
+
+		if(isset(self::$legacyLanAliases[$file]))
+		{
+			self::getLanguage()->bcDefs(self::$legacyLanAliases[$file]);
+		}
 	}
 
 	/**
@@ -5369,38 +5480,9 @@ class e107
 		}
 
 
-		if($type === "_POST" || ($type === "_SERVER" && ($key === "QUERY_STRING")))
+		if($type === "_POST" && ($base64 === false))
 		{
-			if($type === "_POST" && ($base64 === false))
-			{
-				$input = preg_replace("/(\[code\])(.*?)(\[\/code\])/is","",$input);
-			}
-
-			$regex = "/(base64_decode|chr|php_uname|fwrite|fopen|fputs|passthru|popen|proc_open|shell_exec|exec|proc_nice|proc_terminate|proc_get_status|proc_close|pfsockopen|apache_child_terminate|posix_kill|posix_mkfifo|posix_setpgid|posix_setsid|posix_setuid|phpinfo) *?\((.*) ?\;?/i";
-			if(preg_match($regex,$input))
-			{
-				self::die_http_400();
-			}
-
-			// Check for XSS JS
-			$regex = "/(document\.location|document\.write|document\.cookie)/i";
-			if(preg_match($regex,$input))
-			{
-				self::die_http_400();
-			}
-
-
-			// Suspicious HTML.
-			if(strpos($input, '<body/onload')!==false)
-			{
-				self::die_http_400();
-			}
-
-			if(preg_match("/system\((.*);.*\)/i",$input))
-			{
-				self::die_http_400();
-			}
-
+			$input = preg_replace("/(\[code\])(.*?)(\[\/code\])/is","",$input);
 		}
 
 		if($type === '_GET') // Basic XSS check.
@@ -7093,18 +7175,13 @@ class e107
 
 		$curVersion = str_replace(' (git)', '', $e107info['e107_version']);
 
-        $xml  = self::getXml();
-        $file = "https://e107.org/releases.php";
+		$check = new \e107\Outbound\UpdateCheck(self::getOutboundGate(), self::updateChannel($curVersion));
+		$releases = $check->ask()->body();
 
-		if(self::updateChannel($curVersion) === 'preview')
+		if(!$releases || !$xdata = self::getXml(false)->parseXml($releases, true))
 		{
-			$file .= '?channel=preview';
+			return false;
 		}
-
-        if(!$xdata = $xml->loadXMLfile($file,true))
-        {
-            return false;
-        }
 
 		if(empty($xdata['core'][0]['@attributes']['version']))
 		{

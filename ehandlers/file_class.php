@@ -1201,9 +1201,9 @@ class e_file
 			return false;
 		}
 
-		if(!file_exists(e_SYSTEM . 'cookies.txt'))
+		if(isset($curlOptions[CURLOPT_COOKIEJAR]) && !file_exists($curlOptions[CURLOPT_COOKIEJAR]))
 		{
-			file_put_contents(e_SYSTEM . 'cookies.txt', '');
+			file_put_contents($curlOptions[CURLOPT_COOKIEJAR], '');
 		}
 
 		$cu = curl_init();
@@ -1270,9 +1270,14 @@ class e_file
 			CURLOPT_FOLLOWLOCATION => false,
 			CURLOPT_MAXREDIRS      => self::CURL_MAX_REDIRECTS,
 			CURLOPT_USERAGENT      => "Mozilla/5.0 (X11; Linux x86_64; rv:60.0) Gecko/20100101 Firefox/81.0",
-			CURLOPT_COOKIEFILE     => e_SYSTEM . 'cookies.txt',
-			CURLOPT_COOKIEJAR      => e_SYSTEM . 'cookies.txt',
 		);
+
+		if(!isset($options['cookies']) || $options['cookies'] !== false)
+		{
+			$cookies = e_SYSTEM . 'cookies.txt';
+			$curlOptions[CURLOPT_COOKIEFILE] = $cookies;
+			$curlOptions[CURLOPT_COOKIEJAR] = $cookies;
+		}
 
 		$curlOptions += self::webOnlyCurlOptions();
 
@@ -2118,6 +2123,7 @@ class e_file
 	 * - 'timeout' (int): timeout in seconds
 	 * - 'post' (array|urlencoded string): POST data
 	 * - 'header' (array) headers, example: array('Content-Type: text/xml', 'X-Custom-Header: SomeValue');
+	 * - 'cookies' (bool): false to neither send nor keep cookies; they are shared across every other request
 	 *
 	 * @param string $address
 	 * @param array  $options [optional]
@@ -2202,13 +2208,19 @@ class e_file
 	}
 
 	/**
-	 * Delete a complete directory tree
+	 * Delete a complete directory tree; a link, given or inside the tree, is removed without following it.
 	 *
 	 * @param string $dir
 	 * @return boolean success
 	 */
 	function rmtree($dir)
 	{
+		$removed = $this->removeIfLink($dir);
+
+		if($removed !== null)
+		{
+			return $removed;
+		}
 
 		if(substr($dir, -1) != '/')
 		{
@@ -2216,11 +2228,11 @@ class e_file
 		}
 		if($handle = opendir($dir))
 		{
-			while($obj = readdir($handle))
+			while(false !== ($obj = readdir($handle)))
 			{
 				if($obj != '.' && $obj != '..')
 				{
-					if(is_dir($dir . $obj))
+					if(is_dir($dir . $obj) || is_link($dir . $obj))
 					{
 						if(!$this->rmtree($dir . $obj))
 						{
@@ -2229,6 +2241,8 @@ class e_file
 					}
 					elseif(is_file($dir . $obj))
 					{
+						e107::invalidateOpcache($dir . $obj);
+
 						if(!unlink($dir . $obj))
 						{
 							return false;
@@ -2248,6 +2262,22 @@ class e_file
 		}
 
 		return false;
+	}
+
+	/**
+	 * @param string $dir
+	 * @return bool|null null when $dir is not a link, else whether the link is gone
+	 */
+	private function removeIfLink($dir)
+	{
+		$path = rtrim($dir, '/');
+
+		if(!is_link($path))
+		{
+			return null;
+		}
+
+		return @unlink($path) || @rmdir($path);
 	}
 
 	/**
@@ -2954,12 +2984,16 @@ class e_file
 
 
 	/**
-	 * Recursive Directory removal .
+	 * Recursive Directory removal; a link, given or inside the tree, is removed without following it.
 	 *
 	 * @param $dir
 	 */
 	public function removeDir($dir)
 	{
+		if($this->removeIfLink($dir) !== null)
+		{
+			return;
+		}
 
 		if(is_dir($dir))
 		{
@@ -2968,7 +3002,7 @@ class e_file
 			{
 				if($object != "." && $object != "..")
 				{
-					if(filetype($dir . "/" . $object) == "dir")
+					if(in_array(filetype($dir . "/" . $object), array('dir', 'link'), true))
 					{
 						$this->removeDir($dir . "/" . $object);
 					}
@@ -3571,7 +3605,7 @@ class e_file
 		{
 			case "core":
 				$localfile = 'e107-master.zip';
-				$remotefile = 'https://codeload.github.com/e107inc/e107/zip/master';
+				$remotefile = e107\Outbound\Endpoints::GITHUB_SYNC_ADDRESS;
 				$excludes = array(
 					'e107-master/.codeclimate.yml',
 					'e107-master/.editorconfig',
@@ -3595,7 +3629,7 @@ class e_file
 			// eg. https://github.com/e107translations/Spanish/archive/v2.1.5.zip
 			default:
 				// 'e107-master.zip';
-				$localfile = str_replace(array('https://github.com/e107translations/', '/archive/v'), array('', '-'), $url); //remove dirs.
+				$localfile = str_replace(array(e107\Outbound\Endpoints::LANGUAGE_PACK_DOWNLOAD_ADDRESS, '/archive/v'), array('', '-'), $url); //remove dirs.
 				$remotefile = $url;
 				$excludes = array();
 				$excludeMatch = array('alt_auth', 'tagwords', 'faqs');

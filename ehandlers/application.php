@@ -2011,7 +2011,10 @@ class eRouter
 			//$this->_urlFormat = self::FORMAT_PATH;
 		}
 
-
+		if(is_array($rawPathInfo))
+		{
+			return $this->routeToNotFound($request, $checkOnly);
+		}
 
 		// Ignore social trackers when determining route.
 		$get = eHelper::removeTrackers($_GET);
@@ -2187,26 +2190,52 @@ class eRouter
 			
 			if(!$route)
 			{
-				$route = $this->notFoundRoute;
-				eFront::isLegacy(''); // reset legacy - not found route isn't legacy call
-				$request->routed = true;
-				if($checkOnly) return false;
-				## Global redirect on error option
-				if(e107::getPref('url_error_redirect', false) && $this->notFoundUrl)
-				{
-					$redirect = $this->assemble($this->notFoundUrl, '', 'encode=0&full=1');
-					//echo $redirect; exit;
-					e107::getRedirect()->redirect($redirect, true, 404);
-				}
+				return $this->routeToNotFound($request, $checkOnly);
 			}
 		}
 
-		$this->_debug('route',$route,  __LINE__);
+		$this->routeTo($request, $route);
+
+		return true;
+	}
+
+	/**
+	 * @param eRequest $request
+	 * @param bool $checkOnly
+	 * @return bool false when only checking; with the "redirect on error" preference on, the visitor is redirected to {@see eRouter::$notFoundUrl} instead
+	 */
+	private function routeToNotFound(eRequest $request, $checkOnly)
+	{
+		eFront::isLegacy('');
+		$request->routed = true;
+
+		if($checkOnly)
+		{
+			return false;
+		}
+
+		if(e107::getPref('url_error_redirect', false) && $this->notFoundUrl)
+		{
+			e107::getRedirect()->redirect($this->assemble($this->notFoundUrl, '', 'encode=0&full=1'), true, 404);
+		}
+
+		$this->routeTo($request, $this->notFoundRoute);
+
+		return true;
+	}
+
+	/**
+	 * @param eRequest $request
+	 * @param string $route
+	 * @return void
+	 */
+	private function routeTo(eRequest $request, $route)
+	{
+		$this->_debug('route', $route, __LINE__);
 
 		$request->setRoute($route);
 		$request->addRouteHistory($route);
 		$request->routed = true;
-		return true;
 	}
 
 	/**
@@ -2727,6 +2756,11 @@ class eUrlRule
 	 * @var array
 	 */
 	public $allowVars = array();
+
+	/**
+	 * @var array|false allowVars as the rule declares it, which {@see eUrlRule::createUrl()} rewrites
+	 */
+	private $declaredAllowVars = array();
 	
 	/**
 	 * Should be values matched vs route patterns when assembling URLs
@@ -2803,6 +2837,7 @@ class eUrlRule
 			}
 			
 			$this->setData($route);
+			$this->declaredAllowVars = $this->allowVars;
 			if($this->defaultParams && is_string($this->defaultParams))
 			{
 				parse_str($this->defaultParams, $this->defaultParams);
@@ -3004,23 +3039,52 @@ class eUrlRule
 			$url = str_replace('%20','-', strtolower($url));
 		}
 
+		if ($this->append)
+		{
+			$pairs = array();
+			foreach ($params as $key => $value)
+			{
+				if ($this->isSpareName($manager, $key) && $this->isPathSegment($value)) $pairs[$key] = $value;
+			}
+			$params = array_diff_key($params, $pairs);
+			if ($pairs) $url = ($url === '' ? '' : $url.'/').$manager->createPathInfo($pairs, array('equal' => '/', 'amp' => '/', 'encode' => true));
+		}
+
 		if(empty($params))
 		{
 			 return $url !== '' ? $url.$suffix : $url;
 		}
 
-		// apppend not supported, maybe in the future...?
-		if ($this->append) $url .= '/'.$manager->createPathInfo($params, '/', '/').$suffix;
-		else
-		{
-			if ($url !== '') $url = $url.$suffix;
+		if ($url !== '') $url = $url.$suffix;
 
-			$options['equal'] = '=';
-			$url .= '?'.$manager->createPathInfo($params, $options);
-		}
-	
+		$options['equal'] = '=';
+		$url .= '?'.$manager->createPathInfo($params, $options);
 
 		return rtrim($url, '/');
+	}
+
+	/**
+	 * @param eRouter $manager
+	 * @param int|string $name
+	 * @return bool whether a rule ending in an asterisk carries a spare parameter of this name in its address
+	 */
+	private function isSpareName($manager, $name)
+	{
+		$name = (string) $name;
+		if ($this->declaredAllowVars === false || in_array($name, array('e-token', $manager->routeVar), true)) return false;
+		if ($this->declaredAllowVars && !in_array($name, $this->declaredAllowVars, true)) return false;
+		if (isset($this->params[$name]) || isset($this->references[$name])) return false;
+
+		return preg_match('/^[A-Za-z][A-Za-z0-9_]*\z/', $name) === 1;
+	}
+
+	/**
+	 * @param mixed $text
+	 * @return bool whether $text, once encoded, reaches {@see eRouter::route()} as one segment of a path
+	 */
+	private function isPathSegment($text)
+	{
+		return is_scalar($text) && (string) $text !== '' && strpbrk((string) $text, "/\\.\0") === false;
 	}
 
 	/**
@@ -3056,14 +3120,46 @@ class eUrlRule
 					$request->setRequestParam($key, $value);
 				}
 			}
+			if ($this->append) $this->readSpareParams($manager, $request, $matches[0], (string) substr($pathInfo, strlen($matches[0])));
 			
-			if ($pathInfo !== $matches[0])	# Additional GET params exist
-			{
-				$manager->parsePathInfo($request, ltrim((string) substr($pathInfo, strlen($matches[0])), '/'));
-			}
 			return (null !== $this->routePattern ? strtr($this->route, $tr) : $this->route);
 		}
 		else return false;
+	}
+
+	/**
+	 * Reads the name/value pairs after the match into $_GET, as a query string would have carried them; a pair is dropped when the rule, the request or $_GET already holds its name.
+	 *
+	 * @param eRouter $manager
+	 * @param eRequest $request
+	 * @param string $matched
+	 * @param string $rest decoded, without the URL suffix
+	 * @return void
+	 */
+	private function readSpareParams($manager, $request, $matched, $rest)
+	{
+		if ($matched !== '' && substr($matched, -1) !== '/') return;
+
+		$segments = explode('/', $rest);
+		$spare = array();
+		for ($i = 0, $n = count($segments); $i + 1 < $n; $i += 2)
+		{
+			$name = $segments[$i];
+			$value = $segments[$i + 1];
+			if ($value === '' || isset($spare[$name]) || !$this->isSpareName($manager, $name)) continue;
+			if (array_key_exists($name, $this->defaultParams) || $request->isRequestParam($name) || array_key_exists($name, $_GET)) continue;
+			$spare[$name] = $value;
+		}
+
+		$query = array();
+		foreach ($spare as $name => $value)
+		{
+			e107::filter_request($value, $name, '_GET');
+			$query[] = rawurlencode($name).'='.rawurlencode($value);
+		}
+		e107::filter_request(implode('&', $query), 'QUERY_STRING', '_SERVER');
+
+		$_GET += $spare;
 	}
 	
 }

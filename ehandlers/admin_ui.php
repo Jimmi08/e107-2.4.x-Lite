@@ -6859,13 +6859,13 @@ class e_admin_ui extends e_admin_controller_ui
 			{
 				$data = $model->getData();
 
-				if(!$this->archiveBeforeDelete($id))
-				{
-					continue;
-				}
-
 				if($this->beforeDelete($data, $id))
 				{
+					if(!$this->archiveBeforeDelete($id))
+					{
+						continue;
+					}
+
 					$check = $this->getTreeModel()->delete($id);
 					if($check)
 					{
@@ -7554,13 +7554,6 @@ class e_admin_ui extends e_admin_controller_ui
 		{
 			$data = $model->getData();
 
-			if(!$this->archiveBeforeDelete($id))
-			{
-				$this->getTreeModel()->setMessages();
-
-				return null;
-			}
-
 			if($this->beforeDelete($data, $id))
 			{
 
@@ -7572,6 +7565,13 @@ class e_admin_ui extends e_admin_controller_ui
 						$this->getTreeModel()->setMessages();
 						return null;
 					} 	
+				}
+
+				if(!$this->archiveBeforeDelete($id))
+				{
+					$this->getTreeModel()->setMessages();
+
+					return null;
 				}
 
 				$check = $this->getTreeModel()->delete($id);
@@ -9341,22 +9341,6 @@ class e_admin_form_ui extends e_form
 		e107::js('footer-inline',"
 			var filterRunning = false, request;
 			var applyAfterAjax = function(context) {
-		      	\$('.e-expandit', context).click(function () {
-		       		var href = (\$(this).is('a')) ? \$(this).attr('href') : '';
-		       		if(href == '' && \$(this).attr('data-target'))
-		       		{
-		       			href = '#' + \$(this).attr('data-target');	
-		       		}
-					if(href === '#' || href == '') 
-					{
-						idt = \$(this).nextAll('div');	
-						\$(idt).toggle('slow');
-						 return true;			
-					}
-		       		//var id = $(this).attr('href');   		
-					\$(href).toggle('slow');
-					return false;
-				}); 
 				\$('input.toggle-all', context).click(function(evt) {
 					var selector = 'input[type=\"checkbox\"].checkbox';
 					if(\$(this).val().startsWith('jstarget:')) {

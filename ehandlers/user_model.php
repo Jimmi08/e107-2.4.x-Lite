@@ -312,6 +312,19 @@ class e_user_model extends e_admin_model
 	}
 
 	/**
+	 * Address that activates an account, in the dot-delimited form {@see e_signup::processActivationLink()} reads.
+	 *
+	 * @param string $siteUrl the site's address with its trailing slash, as SITEURL holds it
+	 * @param int|string $userId
+	 * @param string $sessionKey the account's user_sess value
+	 * @return string
+	 */
+	public static function activationUrl($siteUrl, $userId, $sessionKey)
+	{
+		return $siteUrl.'signup.php?activate.'.$userId.'.'.$sessionKey;
+	}
+
+	/**
 	 * @return false
 	 */
 	public function isCurrent()
@@ -1661,13 +1674,13 @@ class e_system_user extends e_user_model
 	 * 'mail_options' -> optional, available for all types, any additional valid mailer option as described in e107Email::sendEmail() phpDoc help (options above can override them)
 	 * All standard user fields from the DB (user_name, user_loginname, etc.)
 	 * 
-	 * @param string $type signup|notify|email|quickadd
+	 * @param string $type signup|notify|email|quickadd|activated
 	 * @param array $userInfo
 	 * @return array
 	 */
 	public function renderEmail($type, $userInfo)
 	{
-		global $SIGNUPEMAIL_USETHEME, $QUICKADDUSER_TEMPLATE, $NOTIFY_TEMPLATE;
+		global $SIGNUPEMAIL_USETHEME;
 		$pref = e107::getPref();
 		$ret = array();
 		$tp = e107::getParser();
@@ -1683,40 +1696,10 @@ class e_system_user extends e_user_model
 		// required for signup and quickadd email type
 		e107::coreLan('signup');
 
-		$EMAIL_TEMPLATE = e107::getCoreTemplate('email');
-		
-		if(!is_array($EMAIL_TEMPLATE)) //BC Fixes. pre v2 alpha3. 
-		{
-			// load from old location. (root of theme folder if it exists)
-
-			$SIGNUPEMAIL_SUBJECT = '';
-			$SIGNUPEMAIL_CC = '';
-			$SIGNUPEMAIL_BCC = '';
-			$SIGNUPEMAIL_ATTACHMENTS = '';
-			$SIGNUPEMAIL_TEMPLATE = '';
-
-
-			if (file_exists(THEME.'email_template.php'))
-			{
-				include(THEME.'email_template.php');
-			}
-			else
-			{
-				// include core default. 
-				include(e107::coreTemplatePath('email'));
-			}
-			
-			// BC Fixes. 
-			$EMAIL_TEMPLATE['signup']['subject'] 		= $SIGNUPEMAIL_SUBJECT;
-			$EMAIL_TEMPLATE['signup']['cc']				= $SIGNUPEMAIL_CC;
-			$EMAIL_TEMPLATE['signup']['bcc']			= $SIGNUPEMAIL_BCC;
-			$EMAIL_TEMPLATE['signup']['attachments']	= $SIGNUPEMAIL_ATTACHMENTS;		
-			$EMAIL_TEMPLATE['signup']['body']			= $SIGNUPEMAIL_TEMPLATE;
-
-			$EMAIL_TEMPLATE['quickadduser']['body']	= vartrue($QUICKADDUSER_TEMPLATE['email_body'], '');
-			$EMAIL_TEMPLATE['notify']['body']			= vartrue($NOTIFY_TEMPLATE['email_body'], '');
-
-		}
+		$EMAIL_TEMPLATE = array(
+			'signup'       => e107::getCoreTemplate('email', 'signup', 'front', true),
+			'quickadduser' => e107::getCoreTemplate('email', 'quickadduser', 'front', true),
+		);
 		
 		$template = '';
 		switch ($type) 
@@ -1731,6 +1714,12 @@ class e_system_user extends e_user_model
 				$ret['template'] = 'quickadduser'; // Don't allow additional headers (mailer)
 			break;
 				
+			case 'activated':
+				$activated = e107::getCoreTemplate('email', 'activated', 'front', true);
+				$template = varset($activated['body']);
+				$ret['template'] = 'activated';
+			break;
+
 			case 'notify': 
 				if(!empty($userInfo['mail_body'])) $template = $userInfo['mail_body']; //$NOTIFY_HEADER.$userInfo['mail_body'].$NOTIFY_FOOTER;
 				$ret['template'] = 'notify';
@@ -1773,7 +1762,7 @@ class e_system_user extends e_user_model
 
 			if(empty($userInfo['activation_url']) && !empty($userInfo['user_sess']) && !empty($userInfo['user_id']))
 			{
-				$userInfo['activation_url'] = SITEURL."signup.php?activate.".$userInfo['user_id'].".".$userInfo['user_sess'];
+				$userInfo['activation_url'] = e_user_model::activationUrl(SITEURL, $userInfo['user_id'], $userInfo['user_sess']);
 			}
 
 			
@@ -1883,7 +1872,7 @@ class e_system_user extends e_user_model
 		
 		$ret['send_html'] 		= true;
 		$ret['email_body'] 		= $template; // e107::getParser()->parseTemplate(str_replace($search, $replace, $template)); - performed in mail handler. 
-		$ret['preview'] 		= $ret['mail_body']; // Non-standard field
+		$ret['preview'] 		= $ret['email_body']; // Non-standard field
 		$ret['shortcodes'] 		= $sc;
 		
 		return $ret;

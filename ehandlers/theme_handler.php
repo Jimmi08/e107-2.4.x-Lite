@@ -28,16 +28,16 @@ class e_theme
 		'generic'    => 'generic',
 		'adult'      => 'adult',
 		'blog'       => 'blog',
-	//	'clan'       => 'clan',
-	//	'children'   => 'children',
+		'clan'       => 'clan',
+		'children'   => 'children',
 		'corporate'  => 'corporate',
-	//	'forum'      => 'forum',
+		'forum'      => 'forum',
 		'gaming'     => 'gaming',
-	//	'gallery'    => 'gallery',
+		'gallery'    => 'gallery',
 		'news'       => 'news',
-	//	'social'     => 'social',
-	//	'video'      => 'video',
-	//	'multimedia' => 'multimedia'
+		'social'     => 'social',
+		'video'      => 'video',
+		'multimedia' => 'multimedia'
 	);
 
 	private $_data = array();
@@ -527,8 +527,9 @@ class e_theme
 
 
 		$cacheTag = self::CACHETAG;
+		$cache = e107::getCache();
 
-		if($force === false && $tmp = e107::getCache()->retrieve($cacheTag, self::CACHETIME, true, true))
+		if($force === false && ($tmp = $cache->retrieve($cacheTag, self::CACHETIME, true, true)) && !$this->currentThemeXmlChangedSince(@filemtime($cache->getLastFile())))
 		{
 			$this->_data = e107::unserialize($tmp);
 			return $this;
@@ -553,11 +554,29 @@ class e_theme
 
 		$cacheSet = e107::serialize($themeArray,'json');
 
-		e107::getCache()->set($cacheTag,$cacheSet,true,true,true);
+		$cache->set($cacheTag,$cacheSet,true,true,true);
 
 		$this->_data = $themeArray;
 
 
+	}
+
+	/**
+	 * Whether the current theme's theme.xml changed at or after $time; a file dated in the future counts only once its time has come.
+	 *
+	 * @param int|false $time when the cached theme data was written; false, where that could not be read, counts as changed
+	 * @return bool
+	 */
+	private function currentThemeXmlChangedSince($time)
+	{
+		if(empty($this->_current))
+		{
+			return false;
+		}
+
+		$modified = @filemtime(e_THEME.$this->_current.'/theme.xml');
+
+		return $modified !== false && $modified >= $time && $modified <= time();
 	}
 
 
@@ -1910,11 +1929,13 @@ class themeHandler
 				foreach($theme['preview'] as $pic)
 				{
 
-					$picFull = (strpos($pic, 'http') === 0) ? $pic : e_THEME.$theme['path']."/".$pic;
+					$remote = (strpos($pic, 'http') === 0);
+					$picFull = $remote ? $pic : e_THEME.$theme['path']."/".$pic;
+					$policy = $remote ? " referrerpolicy='".e107\Outbound\Endpoints::PICTURE_REFERRER_POLICY."'" : '';
 
 
 					$text .= "<div class='col-md-6'>
-						<img class='img-responsive img-fluid' src='".$picFull."' alt=\"".$theme['name']."\" />
+						<img class='img-responsive img-fluid' src='".$picFull."'".$policy." alt=\"".$theme['name']."\" />
 						</div>";	
 
 				}
@@ -2044,7 +2065,7 @@ class themeHandler
 					}
 
 					$tdClass = !empty($val['writeParms']['post']) ? 'form-inline' : '';
-					$text .= "<tr><td><b>".$val['title']."</b>:</td><td class='".$tdClass."' colspan='2'>".$frm->renderElement($field, varset($value[$field]), $val)."<div class='field-help'>".varset($val['help'])."</div></td></tr>";
+					$text .= "<tr><td><b>".(isset($val['title']) ? $val['title'] : '')."</b>:</td><td class='".$tdClass."' colspan='2'>".$frm->renderElement($field, varset($value[$field]), $val)."<div class='field-help'>".varset($val['help'])."</div></td></tr>";
 				}
 			}
 
