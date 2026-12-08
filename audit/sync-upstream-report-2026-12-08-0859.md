@@ -16,7 +16,7 @@ line of the synced code carries an `e107_*` directory literal (checked on every 
 
 As in rounds 3 and 5, each STOP was left untouched (one-sided files neither added nor deleted) and everything else was
 processed and committed. The instructions came in a second step; each resolution is a separate commit (see the STOP
-table). STOP 6 is still open.
+table). All seven STOPs are closed.
 
 Between `942eaa0a0` and `e39940035` the branch did not run: the synced code calls `e107::getOutboundGate()` →
 `\e107\Outbound\Gate` on every admin page (`ecore/shortcodes/batch/admin_shortcodes.php:124`, `:1994`,
@@ -45,7 +45,8 @@ Between `942eaa0a0` and `e39940035` the branch did not run: the synced code call
 | `3c5e9a714` | sync(eadmin): add privacy.php (STOP 4) |
 | `547bb1a9c` | sync(eweb): delete settings.jquery.php as upstream (STOP 5) |
 | `f274c0bcd` | sync(eplugins/tinymce4): add engines/hugerte (STOP 7) |
-| (this commit) | audit: STOP resolutions |
+| `fb500a516` | audit: STOP resolutions (round 6) |
+| (this commit) | audit: STOP 6 closed |
 
 No commit for `ethemes/` (nothing to change), `eplugins/` plugins without a change, and `LICENSE` (unchanged upstream).
 
@@ -58,7 +59,7 @@ No commit for `ethemes/` (nothing to change), `eplugins/` plugins without a chan
 | 3 | `elanguages/English/admin/lan_privacy.php` | upstream-only, new | add — `dce5eadc7`, blob-identical |
 | 4 | `eadmin/privacy.php` | upstream-only, new (Settings » Privacy) | add — `3c5e9a714`, blob-identical |
 | 5 | `eweb/js/core/settings.jquery.php` | Lite-only: upstream deleted it (`bb7e54a01`) | delete — `547bb1a9c` |
-| 6 | root `.gitattributes` + `eadmin/ver.php` | upstream-only new `.gitattributes`; upstream `ver.php` gained `$e107info['e107_commit'] = '$Format:%H %ct$';` | **open** — not taken yet; waiting for a decision |
+| 6 | root `.gitattributes` + `eadmin/ver.php` | upstream-only new `.gitattributes`; upstream `ver.php` gained `$e107info['e107_commit'] = '$Format:%H %ct$';` | **closed — intentionally not ported**: the `e107_commit` line is not taken and `.gitattributes` is not added. Reason: `renderBuild()` (`ecore/shortcodes/batch/admin_shortcodes.php:1577`) links to `github.com/e107inc/e107/commit/<hash>`, which is wrong for Lite commits; without the line `readBuild()` stops at `isset()` (`:1511`) and only the version is shown. |
 | 7 | `eplugins/tinymce4/engines/hugerte/` | 45 upstream-only files, new (vendored HugeRTE 1.0.15) | add all 45 — `f274c0bcd`, blob-identical, no markers |
 
 Further instructions received with the resolutions:
@@ -460,7 +461,8 @@ the task; no STOP.
     `:87`, `:104`, `:172`, `:888` untouched. One skipped change, see below.
   - `includes/infopanel.php` — taken: `$gate = e107::getOutboundGate();` and the gate test in front of the addon
     update check (`:93–95`). All 41 `//LITE-SKIP` lines and the two `//LITE MODIFICATION` lines unchanged.
-- **§7.1:** `ver.php` kept, nothing taken. Upstream added `$e107info['e107_commit'] = '$Format:%H %ct$';` (→ STOP 6).
+- **§7.1:** `ver.php` kept, nothing taken. Upstream added `$e107info['e107_commit'] = '$Format:%H %ct$';` — **intentionally not ported**
+  (STOP 6, closed; reason in the STOP table).
   The synced reader `admin_shortcodes::readBuild()` tests `isset($e107info['e107_commit'])` first (read, `:1491`).
 - **Skipped no-target changes:**
   - `plugin.php` — upstream adds the menu alias `'online/refused' => 'online/grid'` next to the alias
@@ -484,8 +486,8 @@ the task; no STOP.
 ## 5. Root
 
 - **One-sided files — STOP 6:** upstream-only `.gitattributes` (new). Its first line names `/e107_admin/ver.php`; in
-  Lite it would have to read `/eadmin/ver.php`. **Instruction: do not take yet** — still open, together with the
-  `e107_commit` line of `ver.php`.
+  Lite it would have to read `/eadmin/ver.php`. **Instruction: intentionally not ported** (STOP 6 closed), together
+  with the `e107_commit` line of `ver.php`. Reason: `renderBuild()` (`ecore/shortcodes/batch/admin_shortcodes.php:1577`) links to `github.com/e107inc/e107/commit/<hash>`, which is wrong for Lite commits; without the line `readBuild()` stops at `isset()` (`:1511`) and only the version is shown.
 - **One-sided files (decided in §7):** upstream-only `.editorconfig`, `banner.php`, `composer.json`, `composer.lock`,
   `contact.php`, `download.php`, `email.php`, `gsitemap.php`, `online.php`, `print.php`, `request.php`, `search.php`,
   `submitnews.php`, `top.php`, `unsubscribe.php`, `upload.php` not added; Lite-only `README.sk.md`,
