@@ -15,11 +15,12 @@ Lite, theirs = new upstream `cc2d22cd3`). An unmarked file equal to the previous
 line of the synced code carries an `e107_*` directory literal (checked on every directory diff).
 
 As in rounds 3 and 5, each STOP was left untouched (one-sided files neither added nor deleted) and everything else was
-processed and committed. **The STOPs below are open; no instruction has been received yet.**
+processed and committed. The instructions came in a second step; each resolution is a separate commit (see the STOP
+table). STOP 6 is still open.
 
-**The branch does not run as it stands.** The synced code calls `e107::getOutboundGate()` → `\e107\Outbound\Gate`
-(STOP 1) on every admin page (`ecore/shortcodes/batch/admin_shortcodes.php:124`, `:1994`, `eadmin/boot.php:93`).
-Do not merge before STOP 1 is resolved.
+Between `942eaa0a0` and `e39940035` the branch did not run: the synced code calls `e107::getOutboundGate()` →
+`\e107\Outbound\Gate` on every admin page (`ecore/shortcodes/batch/admin_shortcodes.php:124`, `:1994`,
+`eadmin/boot.php:93`). Resolved by STOP 1.
 
 ### Commits
 
@@ -38,21 +39,43 @@ Do not merge before STOP 1 is resolved.
 | `1f004f4d9` | sync(eplugins/forum): align with upstream master cc2d22cd3 |
 | `fa0330510` | sync(eplugins/news): align with upstream master cc2d22cd3 |
 | `48ec2ad7a` | sync(eplugins/tinymce4): align with upstream master cc2d22cd3 |
-| (this commit) | audit: report, registry |
+| `d6b7ae0bf` | audit: sync report round 6, PR registry |
+| `e39940035` | sync(ehandlers): add 8 upstream-only files, drop ParseErrorTrait (STOP 1, 2) |
+| `dce5eadc7` | sync(elanguages): add lan_privacy.php (STOP 3) |
+| `3c5e9a714` | sync(eadmin): add privacy.php (STOP 4) |
+| `547bb1a9c` | sync(eweb): delete settings.jquery.php as upstream (STOP 5) |
+| `f274c0bcd` | sync(eplugins/tinymce4): add engines/hugerte (STOP 7) |
+| (this commit) | audit: STOP resolutions |
 
 No commit for `ethemes/` (nothing to change), `eplugins/` plugins without a change, and `LICENSE` (unchanged upstream).
 
-### STOPs (open)
+### STOPs
 
-| # | Where | What | Proposal |
+| # | Where | What | Instruction / resolution |
 |---|---|---|---|
-| 1 | `ehandlers/` | 8 upstream-only files, new in this range: `Admin/CustomFieldsForm.php`, `Outbound/{Answer,Attempts,Connectivity,Endpoints,Gate,Tier,UpdateCheck}.php` | add all 8 unchanged (no `e107_*` directory literal in them) |
-| 2 | `ehandlers/Shims/Internal/ParseErrorTrait.php` | Lite-only: came with the applied head of #7009; the merged #7009 does not have it | delete (nothing uses it after this sync) |
-| 3 | `elanguages/English/admin/lan_privacy.php` | upstream-only, new | add together with STOP 4 |
-| 4 | `eadmin/privacy.php` | upstream-only, new (Settings » Privacy) | add; the admin menu already links to it |
-| 5 | `eweb/js/core/settings.jquery.php` | Lite-only: upstream deleted it (`bb7e54a01` "remove the e_JS_DEFER defer-everything experiment") | delete (no caller in Lite) |
-| 6 | root `.gitattributes` + `eadmin/ver.php` | upstream-only new `.gitattributes` (`/e107_admin/ver.php export-subst`, `/.gitattributes export-ignore`); upstream `ver.php` gained `$e107info['e107_commit'] = '$Format:%H %ct$';` | decide: §7.1 says take nothing from `ver.php`; the pair only matters for `git archive` exports |
-| 7 | `eplugins/tinymce4/engines/hugerte/` | 45 upstream-only files, new (vendored HugeRTE 1.0.15, `e5a91871b`) | decide: only used when the plugin pref `engine` is `hugerte` |
+| 1 | `ehandlers/` | 8 upstream-only files, new in this range: `Admin/CustomFieldsForm.php`, `Outbound/{Answer,Attempts,Connectivity,Endpoints,Gate,Tier,UpdateCheck}.php` | add all 8 — `e39940035`, blob-identical to upstream |
+| 2 | `ehandlers/Shims/Internal/ParseErrorTrait.php` | Lite-only: came with the applied head of #7009; the merged #7009 does not have it | delete — `e39940035` |
+| 3 | `elanguages/English/admin/lan_privacy.php` | upstream-only, new | add — `dce5eadc7`, blob-identical |
+| 4 | `eadmin/privacy.php` | upstream-only, new (Settings » Privacy) | add — `3c5e9a714`, blob-identical |
+| 5 | `eweb/js/core/settings.jquery.php` | Lite-only: upstream deleted it (`bb7e54a01`) | delete — `547bb1a9c` |
+| 6 | root `.gitattributes` + `eadmin/ver.php` | upstream-only new `.gitattributes`; upstream `ver.php` gained `$e107info['e107_commit'] = '$Format:%H %ct$';` | **open** — not taken yet; waiting for a decision |
+| 7 | `eplugins/tinymce4/engines/hugerte/` | 45 upstream-only files, new (vendored HugeRTE 1.0.15) | add all 45 — `f274c0bcd`, blob-identical, no markers |
+
+Further instructions received with the resolutions:
+- `privacy_tier`: the upstream default stays (`functional` when nothing is stored). Not added to
+  `ecore/xml/default_install.xml`, no marker.
+- The three decisions taken during the run are accepted: the `online/refused` alias not added
+  (`eadmin/plugin.php`), the upstream changes under `//LITE-SKIP` in `includes/infopanel.php` /
+  `includes/flexpanel.php` skipped, the `coreUpdateAvailable()` body taken below the unchanged marker.
+
+**Admin load check after STOP 1 (by reading, plus a CLI load of the classes; no web request made):**
+`e107::getOutboundGate()` (`ehandlers/e107_class.php:2009`) builds
+`new \e107\Outbound\Gate(e107::getConfig(), new Endpoints($addresses), e107::getFile(), new Attempts(new \e107\Cache\Stamp(e_CACHE)))`.
+`e107::autoload()` (`:6906`) passes a namespaced name to `autoload_namespaced()` (`:6989`), which maps `e107\X\Y` to
+`e_HANDLER.'X/Y.php'`; `ehandlers/Outbound/{Gate,Endpoints,Attempts,Tier,Answer}.php` and `ehandlers/Cache/Stamp.php`
+exist. `Endpoints::rows()` needs `eShims::strtoupper()` (`ehandlers/Shims/Internal/StrtoupperTrait.php:26`, present).
+With no stored `privacy_tier`, `new Tier(null)` reads as `functional`. `ADMINFEED` / `ADDONFEED` are only read when
+defined. Loading the eight class files in PHP 8.3 CLI and building `Tier` and `Endpoints` gave no error.
 
 Details are in the directory sections.
 
@@ -361,7 +384,7 @@ the task; no STOP.
 
 - **One-sided files — STOP 3:** upstream-only `English/admin/lan_privacy.php` (new, `77672eb23`). Used by
   `e107_admin/privacy.php` (STOP 4) and by upstream `install.php` (not taken). The synced Lite code does not include
-  it; the `ADLAN_PRIVACY_*` phrases the synced code uses are in `lan_admin.php`. Not added.
+  it; the `ADLAN_PRIVACY_*` phrases the synced code uses are in `lan_admin.php`. **Instruction: add** — `dce5eadc7`.
 - **Replaced (unmarked), 6 files:** `English/admin/lan_admin.php`, `English/admin/lan_cache.php`,
   `English/admin/lan_log_messages.php`, `English/admin/lan_plugin.php`, `English/lan_installer.php`,
   `English/lan_library_manager.php`.
@@ -382,9 +405,10 @@ the task; no STOP.
   | `Outbound/Tier.php`, `Outbound/Answer.php`, `Outbound/Attempts.php` | used by `Outbound/Gate.php` (read in upstream: `Gate.php:79` builds a `Tier`); no direct caller found in Lite (grep only) |
   | `Outbound/Connectivity.php` | `e107_admin/privacy.php` only (STOP 4) |
 
-  Without them every admin page ends in a fatal error (class not found). Not added.
+  Without them every admin page ends in a fatal error (class not found). **Instruction: add all 8** — `e39940035`,
+  `php -l` clean.
 - **One-sided files — STOP 2:** Lite-only `Shims/Internal/ParseErrorTrait.php` (see #7009 above). No file uses the
-  trait after this sync. Not deleted.
+  trait after this sync. **Instruction: delete** — `e39940035`.
 - The six `search/*` files stay deleted (§7.3); not in upstream either.
 - **Replaced (unmarked), 35 files:** `Admin/DashboardFeed.php`, `Cache/SourceDerived.php`,
   `Database/ConnectionTrait.php`, `Language/PhraseFile.php`, `Security/SealedToken.php`,
@@ -418,7 +442,7 @@ the task; no STOP.
 - **One-sided files — STOP 4:** upstream-only `privacy.php` (new, `77672eb23` "add the Privacy page under Settings").
   The synced `ehandlers/sitelinks_class.php:1065` adds the admin menu entry `e_ADMIN_ABS.'privacy.php'`
   (permission `1`); until the file exists the link ends in a 404. It needs `Outbound/Connectivity.php`, `Tier.php`
-  (STOP 1) and `lan_privacy.php` (STOP 3). Not added.
+  (STOP 1) and `lan_privacy.php` (STOP 3). **Instruction: add** — `3c5e9a714`, `php -l` clean.
 - **One-sided files (decided in §7):** upstream-only `includes/{categories,classis,combo,compact,tabbed}.php` not
   added; Lite-only `includes/dashboard.php` kept (not synced).
 - **Replaced (unmarked), 12 files:** `auth.php`, `boot.php`, `cache.php`, `comment.php`, `cpage.php`, `db.php`,
@@ -452,7 +476,7 @@ the task; no STOP.
 ## 4. eweb/ (← e107_web/)
 
 - **One-sided files — STOP 5:** Lite-only `js/core/settings.jquery.php`; upstream deleted it in `bb7e54a01`. No file
-  in Lite refers to `settings.jquery` (searched outside `audit/`). Not deleted.
+  in Lite refers to `settings.jquery` (searched outside `audit/`). **Instruction: delete** — `547bb1a9c`.
 - `js/chap_script.js` stays deleted (§7.3). Marked files: none.
 - **Replaced (unmarked), 4 files:** `js/core/admin.jquery.css`, `js/core/admin.jquery.js`, `js/core/all.jquery.js`,
   `js/core/front.jquery.js`.
@@ -460,7 +484,8 @@ the task; no STOP.
 ## 5. Root
 
 - **One-sided files — STOP 6:** upstream-only `.gitattributes` (new). Its first line names `/e107_admin/ver.php`; in
-  Lite it would have to read `/eadmin/ver.php`. Not added.
+  Lite it would have to read `/eadmin/ver.php`. **Instruction: do not take yet** — still open, together with the
+  `e107_commit` line of `ver.php`.
 - **One-sided files (decided in §7):** upstream-only `.editorconfig`, `banner.php`, `composer.json`, `composer.lock`,
   `contact.php`, `download.php`, `email.php`, `gsitemap.php`, `online.php`, `print.php`, `request.php`, `search.php`,
   `submitnews.php`, `top.php`, `unsubscribe.php`, `upload.php` not added; Lite-only `README.sk.md`,
@@ -537,7 +562,8 @@ the task; no STOP.
 skins, theme). `wysiwyg_class.php::engine()` (read, `:252–257`) returns the plugin pref `engine` when it is `tinymce4`
 or `hugerte`, otherwise `tinymce4`. Nothing in the synced Lite code sets that pref, and `e_footer.php` loads
 `engines/tinymce4` only (grep for `hugerte` in the PHP files of the plugin and in `js_manager.php`: the two arrays in
-`wysiwyg_class.php` only). Not added.
+`wysiwyg_class.php` only). **Instruction: add all 45, byte-identical, no markers** — `f274c0bcd` (blob ids compared
+with upstream for all 45).
 
 ### forum: dependencies (changes since the previous round only)
 
@@ -598,6 +624,8 @@ Counted with `git grep` over the tracked `*.php`, `*.js`, `*.css` files (combine
 
 - `php -l` (PHP 8.3.6) on all added/modified PHP files of the branch (`git diff --name-only --diff-filter=AM
   main..HEAD -- '*.php'`): no errors. Done per directory before each commit as well.
+- After the STOP resolutions: `ehandlers/` +8 −1, `elanguages/` +1, `eadmin/` +1, `eweb/` −1, `eplugins/` +45.
+  The counts in the next line are from before the resolutions.
 - `git diff --name-only main..HEAD`: `elanguages/` (9), `ehandlers/` (46), `eadmin/` (20), `eweb/` (4), root (5:
   `class2.php`, `fpw.php`, `index.php`, `signup.php`, `thumb.php`), `ecore/` (11), `ethemes/` (1:
   `bootstrap3/admin_theme.php`, marker line only), `eplugins/` (22) — plus `audit/`. The counts include the files
