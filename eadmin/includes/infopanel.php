@@ -29,7 +29,7 @@ class adminstyle_infopanel
 
 	private $iconlist = array();
 
-	/** @var array the e107.org feeds by panel id, each with the request that renews it */
+	/** @var array the e107.org feeds by panel id, each with the request that renews it and what its tab is made of */
 	private $feeds = array();
 
 	function __construct()
@@ -90,7 +90,9 @@ class adminstyle_infopanel
 			$coreUpdateCheck = (e107::getSession()->get('core-update-status') === true) ? $coreUpdateFound : $coreUpdateNone;
 		}
 
-		if((new e107\Admin\AddonUpdateStatus(e107::getCache(), e107::getSession()))->get() === null)
+		$gate = e107::getOutboundGate();
+
+		if($gate->permitsUnprompted(e107\Outbound\Endpoints::ADDON_CATALOGUE) && (new e107\Admin\AddonUpdateStatus(e107::getCache(), e107::getSession()))->get() === null)
 		{
 			$addonUpdateCheck = "
 			$('#e-admin-addons-update').load('".e_ADMIN."admin.php?mode=addons&type=update&e-token=".defset('e_TOKEN')."');

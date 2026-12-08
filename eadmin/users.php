@@ -841,18 +841,14 @@ class users_admin_ui extends e_admin_ui
 			e107::getMessage()->addDebug("Password Hash: ".$new_data['user_password']);
 		}
 		
-		if($this->canGrantAdmin())
-		{
-			if(!empty($new_data['perms']))
-			{
-				$new_data['user_perms']	= e_userperms::serializePerms($new_data['perms'], e107::getUser()->isMainAdmin(), e107::getParser());
-			}
-		}
-		else
+		if(!$this->canGrantAdmin())
 		{
 			$new_data['user_admin'] = varset($old_data['user_admin'], 0);
-			$new_data['user_perms'] = varset($old_data['user_perms'], '');
 		}
+
+		$new_data['user_perms'] = $this->canGrantAdmin() && !empty($new_data['perms'])
+			? e_userperms::serializePerms($new_data['perms'], e107::getUser()->isMainAdmin(), e107::getParser())
+			: varset($old_data['user_perms'], '');
 
 		if($this->getAction() === 'edit')
 		{
@@ -1111,17 +1107,7 @@ class users_admin_ui extends e_admin_ui
 
 			if ((int) e107::pref('core', 'user_reg_veri') == 2)
 			{
-				$message = USRLAN_114." ".$row['user_name'].",\n\n".USRLAN_122." ".SITENAME.".\n\n".USRLAN_123."\n\n";
-				$message .= str_replace("{SITEURL}", SITEURL, USRLAN_139);
-				
-				$options = array(
-					'mail_subject' => USRLAN_113.' '.SITENAME,
-					'mail_body' => nl2br($message),
-				);
-
-			//	$options['debug'] = 1;
-
-				if($sysuser->email('email', $options) === true)
+				if($sysuser->email('activated', array('mail_subject' => USRLAN_113.' '.SITENAME)) === true)
 				{
 					$mes->addSuccess(USRLAN_224." ".$sysuser->getName().' ('.$sysuser->getValue('email').')');
 				}
@@ -2143,8 +2129,7 @@ class users_admin_ui extends e_admin_ui
 		if(!$lan) $lan = e_LANGUAGE;
 		
 		// FIXME switch to e107::getUrl()->create(), use email content templates
-		//$return_address = (substr(SITEURL,- 1) == "/") ? SITEURL."signup.php?activate.".$sysuser->getId().".".$key : SITEURL."/signup.php?activate.".$sysuser->getId().".".$key;
-		$return_address = SITEURL."signup.php?activate.".$sysuser->getId().".".$key;
+		$return_address = e_user_model::activationUrl(SITEURL, $sysuser->getId(), $key);
 	//	$message = LAN_EMAIL_01." ".$sysuser->getName()."\n\n".LAN_SIGNUP_24." ".SITENAME.".\n".LAN_SIGNUP_21."\n\n";
 	//	$message .= "<a href='".$return_address."'>".$return_address."</a>";
 		
@@ -2543,7 +2528,7 @@ class users_admin_ui extends e_admin_ui
 						$check = $sysuser->email('quickadd', array(
 							'user_password' => $savePassword, 
 							'mail_subject' => USRLAN_187,
-							'activation_url' => SITEURL."signup.php?activate.".$sysuser->getId().".".$sysuser->getValue('sess'),
+							'activation_url' => e_user_model::activationUrl(SITEURL, $sysuser->getId(), $sysuser->getValue('sess')),
 						));
 					break;
 				}
@@ -3132,7 +3117,7 @@ class users_admin_ui extends e_admin_ui
 				$rawPassword = '(*** hidden ***)';
 			}
 
-			$activationUrl = SITEURL."signup.php?activate.".$row['user_id'].".".$row['user_sess'];
+			$activationUrl = e_user_model::activationUrl(SITEURL, $row['user_id'], $row['user_sess']);
 
 
 

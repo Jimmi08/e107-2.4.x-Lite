@@ -496,8 +496,21 @@ class theme_admin_ui extends e_admin_ui
 
 		}
 
+		/**
+		 * @return string the warning shown in place of a page the site's privacy tier keeps from e107.org
+		 */
+		private function privacyTierRefusal()
+		{
+			return e107::getMessage()->addWarning(ADLAN_PRIVACY_TIER_DARK_NO_CONTACT)->render();
+		}
+
 		public function DownloadPage()
 		{
+			if(!e107::getOutboundGate()->permits(e107\Outbound\Endpoints::ADDON_DOWNLOAD))
+			{
+				return $this->privacyTierRefusal();
+			}
+
 			if(empty($_GET['e-token']))
 			{
 				return e107::getMessage()->addError('Invalid Token')->render('default', 'error');
@@ -668,6 +681,10 @@ class theme_admin_ui extends e_admin_ui
 
 		public function OnlinePage()
 		{
+			if(!e107::getOutboundGate()->permits(e107\Outbound\Endpoints::ADDON_CATALOGUE))
+			{
+				return $this->privacyTierRefusal();
+			}
 
 			if(!function_exists('curl_init'))
 			{
@@ -681,6 +698,11 @@ class theme_admin_ui extends e_admin_ui
 
 		public function OnlineAjaxPage()
 		{
+			if(!e107::getOutboundGate()->permits(e107\Outbound\Endpoints::ADDON_CATALOGUE))
+			{
+				return '';
+			}
+
 			unset($this->fields['checkboxes']);
 			$this->perPage = 500;
 			$this->setThemeData();
@@ -722,6 +744,7 @@ class theme_admin_ui extends e_admin_ui
 
 		$total = $xdata['params']['count'];
 		$tree = $this->getTreeModel();
+		$this->fields['thumbnail']['readParms']['referrerpolicy'] = e107\Outbound\Endpoints::PICTURE_REFERRER_POLICY;
 
 		$c = 0;
 		if(!empty($xdata['data']) && is_array($xdata['data'] ))
@@ -1634,10 +1657,7 @@ TEMPLATE;
 
 				case 'category':
 
-				$allowedCategories = array(
-					'generic', 'adult', 'blog', 'clan', 'children',
-					'corporate', 'forum', 'gaming', 'gallery', 'news',
-		 			'social', 'video', 'multimedia');
+				$allowedCategories = e107::getTheme()->getCategoryList();
 
 				sort($allowedCategories);
 
