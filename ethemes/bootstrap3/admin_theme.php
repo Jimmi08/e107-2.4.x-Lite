@@ -20,7 +20,6 @@ if(!defined('e107_INIT'))
 define("SEP", " <span class='fa fa-angle-double-right e-breadcrumb'></span> ");
 
 
-// LITE MODIFICATION: upstream PR #7035 (pending merge)
 e107::css('theme', 'admin_style.css');
 e107::css('theme', 'ie_all.css', null, 'all', "<!--[if IE]>", "<![endif]-->");
 

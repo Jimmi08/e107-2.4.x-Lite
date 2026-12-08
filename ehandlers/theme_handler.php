@@ -28,16 +28,16 @@ class e_theme
 		'generic'    => 'generic',
 		'adult'      => 'adult',
 		'blog'       => 'blog',
-	//	'clan'       => 'clan',
-	//	'children'   => 'children',
+		'clan'       => 'clan',
+		'children'   => 'children',
 		'corporate'  => 'corporate',
-	//	'forum'      => 'forum',
+		'forum'      => 'forum',
 		'gaming'     => 'gaming',
-	//	'gallery'    => 'gallery',
+		'gallery'    => 'gallery',
 		'news'       => 'news',
-	//	'social'     => 'social',
-	//	'video'      => 'video',
-	//	'multimedia' => 'multimedia'
+		'social'     => 'social',
+		'video'      => 'video',
+		'multimedia' => 'multimedia'
 	);
 
 	private $_data = array();
@@ -78,7 +78,6 @@ class e_theme
 			$this->load($options['force']);
 		}
 
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		$adminCss = $this->getAdminCss();
 
 		if($adminCss !== null)
@@ -205,7 +204,6 @@ class e_theme
 			$themeXMLData = $this->get('css');
 		}
 
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		return self::inScope($themeXMLData, $scope);
 
 	}
@@ -252,7 +250,6 @@ class e_theme
 
 	}
 
-	// LITE MODIFICATION: upstream PR #7035 (pending merge)
 	/**
 	 * Whether a theme can be the admin theme: installed, named with A-Z, a-z, 0-9, _ and - only, and declaring an admin-scope stylesheet in its theme.xml or shipping an admin_theme.php.
 	 *
@@ -530,8 +527,9 @@ class e_theme
 
 
 		$cacheTag = self::CACHETAG;
+		$cache = e107::getCache();
 
-		if($force === false && $tmp = e107::getCache()->retrieve($cacheTag, self::CACHETIME, true, true))
+		if($force === false && ($tmp = $cache->retrieve($cacheTag, self::CACHETIME, true, true)) && !$this->currentThemeXmlChangedSince(@filemtime($cache->getLastFile())))
 		{
 			$this->_data = e107::unserialize($tmp);
 			return $this;
@@ -556,11 +554,29 @@ class e_theme
 
 		$cacheSet = e107::serialize($themeArray,'json');
 
-		e107::getCache()->set($cacheTag,$cacheSet,true,true,true);
+		$cache->set($cacheTag,$cacheSet,true,true,true);
 
 		$this->_data = $themeArray;
 
 
+	}
+
+	/**
+	 * Whether the current theme's theme.xml changed at or after $time; a file dated in the future counts only once its time has come.
+	 *
+	 * @param int|false $time when the cached theme data was written; false, where that could not be read, counts as changed
+	 * @return bool
+	 */
+	private function currentThemeXmlChangedSince($time)
+	{
+		if(empty($this->_current))
+		{
+			return false;
+		}
+
+		$modified = @filemtime(e_THEME.$this->_current.'/theme.xml');
+
+		return $modified !== false && $modified >= $time && $modified <= time();
 	}
 
 
@@ -1327,7 +1343,6 @@ class e_theme
 
 		if(deftrue('e_ADMIN_AREA'))
 		{
-			// LITE MODIFICATION: upstream PR #7035 (pending merge)
 			$adminCss = e107::getTheme('current')->getAdminCss();
 			define('THEME_STYLE', ($adminCss !== null) ? $adminCss : varset($pref['admincss']));
 			self::initThemeLayout();  // the equivalent for frontend is in header_default.php
@@ -1478,7 +1493,6 @@ class themeHandler
 	const RENDER_SITEPREFS = 1;
 	const RENDER_ADMINPREFS = 2;
 
-	// LITE MODIFICATION: upstream PR #7035 (pending merge)
 	/**
 	 * The dashboard style admin.php renders for a stored adminstyle: that style, or infopanel when it is retired or has no file in e107_admin/includes/.
 	 *
@@ -1915,11 +1929,13 @@ class themeHandler
 				foreach($theme['preview'] as $pic)
 				{
 
-					$picFull = (strpos($pic, 'http') === 0) ? $pic : e_THEME.$theme['path']."/".$pic;
+					$remote = (strpos($pic, 'http') === 0);
+					$picFull = $remote ? $pic : e_THEME.$theme['path']."/".$pic;
+					$policy = $remote ? " referrerpolicy='".e107\Outbound\Endpoints::PICTURE_REFERRER_POLICY."'" : '';
 
 
 					$text .= "<div class='col-md-6'>
-						<img class='img-responsive img-fluid' src='".$picFull."' alt=\"".$theme['name']."\" />
+						<img class='img-responsive img-fluid' src='".$picFull."'".$policy." alt=\"".$theme['name']."\" />
 						</div>";	
 
 				}
@@ -2049,7 +2065,7 @@ class themeHandler
 					}
 
 					$tdClass = !empty($val['writeParms']['post']) ? 'form-inline' : '';
-					$text .= "<tr><td><b>".$val['title']."</b>:</td><td class='".$tdClass."' colspan='2'>".$frm->renderElement($field, varset($value[$field]), $val)."<div class='field-help'>".varset($val['help'])."</div></td></tr>";
+					$text .= "<tr><td><b>".(isset($val['title']) ? $val['title'] : '')."</b>:</td><td class='".$tdClass."' colspan='2'>".$frm->renderElement($field, varset($value[$field]), $val)."<div class='field-help'>".varset($val['help'])."</div></td></tr>";
 				}
 			}
 
@@ -2204,7 +2220,6 @@ class themeHandler
 	{
 		$ns = e107::getRender();
 		$pref = e107::getPref();
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 
 		if($mode === self::RENDER_ADMINPREFS && ($adminCss = e107::getTheme('admin')->getAdminCss()) !== null)
 		{
@@ -2491,7 +2506,6 @@ class themeHandler
 						$file = e107::getFile();
 
 						$adminstyles = $file->get_files(e_ADMIN."includes");
-						// LITE MODIFICATION: upstream PR #7035 (pending merge)
 						$adminstyle = self::getAdminStyle(varset($pref['adminstyle']));
 
 						$astext = "\n<select id='mode2' name='adminstyle' class='form-control input-medium'>\n";
@@ -2499,7 +2513,6 @@ class themeHandler
 						foreach ($adminstyles as $as)
 						{
 							$style = str_replace(".php", "", $as['fname']);
-							// LITE MODIFICATION: upstream PR #7035 (pending merge)
 							$astext .= "<option value='{$style}' ".($adminstyle == $style ? " selected='selected'" : "").">".$style."</option>\n";
 						}
 						$astext .= "</select>";
@@ -3153,12 +3166,10 @@ class themeHandler
 		$parms = [];
 		$parms['path'] = e_THEME . $theme['path'] . '/';
 		$parms['block-class'] = 'admin-css-selector col-md-3';
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		$parms['placeholder'] = true;
 
 		foreach($theme['css'] as $val)
 		{
-			// LITE MODIFICATION: upstream PR #7035 (pending merge)
 			if(empty($val['thumbnail']) && $mode !== self::RENDER_ADMINPREFS)
 			{
 				continue;

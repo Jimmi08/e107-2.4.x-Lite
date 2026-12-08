@@ -343,7 +343,6 @@ class forumStats
 		if ($this->subaction == 'forum' || $this->subaction == 'all')
 		{
 			require_once (e_PLUGIN.'forum/forum_class.php');
-			$forum = new e107forum();
 
 			$qb = $sql2->createQueryBuilder();
 			$rows = $qb
@@ -369,8 +368,7 @@ class forumStats
 
 			foreach($rows as $row)
 			{
-				//$ldata = get_level($row['user_id'], $row['user_plugin_forum_posts'], $row['user_comments'], $row['user_chats'], $row['user_visits'], $row['user_join'], $row['user_admin'], $row['user_perms'], $pref);
-				$ldata = $rank->getRanks($row, (USER && $forum->isModerator(USERID)));
+				$ldata = $rank->getRanks($row);
 
 				if(vartrue($ldata['special']))
 				{
@@ -489,7 +487,7 @@ class forumStats
 
 			$text .= "</table>\n</div>";
 
-			$ftotal = $sql->createQueryBuilder()->from('forum_thread')->where('thread_parent', 0)->count();
+			$ftotal = $sql->createQueryBuilder()->from('forum_thread')->whereIn('thread_forum_id', $forumList)->count();
 			$parms = "{$ftotal},{$this->view},{$this->from},".e_SELF.'?[FROM].active.forum.'.$this->view;
 			$text .= "<div class='nextprev'>".$tp->parseTemplate("{NEXTPREV={$parms}}").'</div>';
 

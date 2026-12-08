@@ -317,13 +317,11 @@ class e_online
 						$ip = e107::getIPHandler()->ipDecode($ip);
 						e107::getEvent()->trigger('flood', $ip); //BC
 						e107::getEvent()->trigger('user_ban_flood', $ip);
-						// LITE MODIFICATION: upstream PR #7022 (pending merge)
 						e107::getIPHandler()->refuseRequest(429, '');
 					}
 				}
 				elseif ($row['online_pagecount'] >= $online_warncount)
 				{
-					// LITE MODIFICATION: upstream PR #7022 (pending merge)
 					e107::getIPHandler()->refuseRequest(429, "<div style='text-align:center; font: 11px verdana, tahoma, arial, helvetica, sans-serif;'><b>".LAN_WARNING."</b><br /><br />".CORE_LAN6."<br /></div>");
 				}
 			}
@@ -413,14 +411,13 @@ class e_online
 				}
 				//update most ever online
 				$olCountPrefs = e107::getConfig('history');			// Get historic counts of members on line
-				$olCountPrefs->setParam('nologs', true);
 
 				if ($total_online > ($olCountPrefs->get('most_members_online') + $olCountPrefs->get('most_guests_online')))
 				{
 					$olCountPrefs->set('most_members_online', $members_online);
 					$olCountPrefs->set('most_guests_online', $guests_online);
 					$olCountPrefs->set('most_online_datestamp', time());
-					$olCountPrefs->save(false, true, false);
+					$olCountPrefs->saveWithoutLog(false, true, false);
 				}
 			}
 

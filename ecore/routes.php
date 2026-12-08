@@ -14,7 +14,6 @@ if (!defined('e107_INIT')) { exit; }
 
 return call_user_func(function ()
 {
-	// LITE MODIFICATION: upstream PR #6976 (pending merge)
 	$errorBody = function ($statusCode) { return e107::getError()->render($statusCode); };
 	$errorPage = function ($statusCode) use ($errorBody)
 	{
@@ -37,7 +36,6 @@ return call_user_func(function ()
 				function ($markup, array $vars) use ($tp) { return $tp->parseTemplate($markup, true, null, new e_vars($vars)); }
 			);
 		}),
-		// LITE MODIFICATION: upstream PR #6976 (pending merge)
 		\e107\Routing\Route::internal('system/error/notfound', $errorPage(404)),
 		\e107\Routing\Route::internal('system/error/forbidden', $errorPage(403)),
 		\e107\Routing\Route::internal('system/error/servererror', $errorPage(500)),

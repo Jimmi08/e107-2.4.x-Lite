@@ -34,7 +34,6 @@
 			$this->adminarea = (bool) $adminarea;
 
 			$this->legacyThemeClass = e107::getPref('sitetheme') . '_theme'; // disabled at the moment.
-			// LITE MODIFICATION: upstream PR #7035 (pending merge)
 			$this->adminThemeClass = e107::getThemeInfo('admin') . '_admintheme';    // Check for a class.
 
 			$this->load();
@@ -87,7 +86,6 @@
 				{
 					$this->thm = new $this->adminThemeClass();
 				}
-				// LITE MODIFICATION: upstream PR #7035 (pending merge)
 				elseif(class_exists($this->themeClass))
 				{
 					$this->thm = new $this->themeClass();

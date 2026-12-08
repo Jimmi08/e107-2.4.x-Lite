@@ -2838,7 +2838,6 @@ class e_userperms
 		$row = $sysuser->getData();
 		$a_name = $row['user_name'];
 
-		// LITE MODIFICATION: upstream PR #7007 (pending merge)
 		$perm = self::serializePerms((array) $permArray, getperms('0'), $tp);
 
 		//$sql->db_Update("user", "user_perms='{$perm}' WHERE user_id='{$modID}' ") 
@@ -2855,7 +2854,6 @@ class e_userperms
 		e107::getLog()->add('ADMIN_01',$logMsg,E_LOG_INFORMATIVE,'');
 	}
 
-	// LITE MODIFICATION: upstream PR #7007 (pending merge)
 	/**
 	 * Simulate whether a user has admin permissions based on the requested access code(s) and admin's permissions.
 	 *
@@ -2886,7 +2884,6 @@ class e_userperms
 			return true;
 		}
 
-		// LITE MODIFICATION: upstream PR #7007 (pending merge)
 		$adminPermissionsArray = array_diff(explode('.', $adminPermissions), array(''));
 
 		foreach(explode('|', $requestedAccess) as $requestedAccessCode)
@@ -2942,7 +2939,6 @@ class e_userperms
 			}
 		}
 
-		// LITE MODIFICATION: upstream PR #7007 (pending merge)
 		return $perms;
 	}
 

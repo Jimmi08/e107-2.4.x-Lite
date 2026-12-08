@@ -91,6 +91,7 @@ class _system_cron
 		e107::getCache()->clearAll('js');
 		e107::getCache()->clearAll('library');
 		e107::getCache()->clearAll('browser');
+		e107::getCache()->clearAll('source');
 		e107::getSession()->clear('core-update-status'); // true when the update alert should be displayed.
 		e107::getSession()->clear('core-update-checked'); // true if the update check has been performed already. false if not. 
 		$mes->flushMessages("e107 updated via git");
@@ -200,8 +201,15 @@ class _system_cron
 		$message .= $this->renderTable($this->withoutSecrets($_SERVER));
 		$message .= "<h3>_ENV</h3>";
 		$message .= $this->renderTable($this->withoutSecrets($_ENV));
+		$lastError = error_get_last();
+
+		if(is_array($lastError))
+		{
+			$lastError = array_intersect_key($lastError, array_flip(array('type', 'message', 'file', 'line')));
+		}
+
 		$message .= "<h3>LAST ERROR</h3>";
-		$message .= "<pre>".print_r(error_get_last(), true)."</pre>";
+		$message .= "<pre>".print_r($lastError, true)."</pre>";
 		$message .= "<h3>HEADERS LIST</h3>";
 		$message .= "<pre>".print_r(headers_list(),true)."</pre>";
 	//	$message .= "<h3>Included Files</h3>";

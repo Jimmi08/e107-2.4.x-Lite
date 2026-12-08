@@ -62,7 +62,6 @@ class fb_category_ui extends e_admin_ui
 	protected $table 		= "featurebox_category";
 	protected $pid			= "fb_category_id";
 	protected $perPage 		= 0; //no limit
-	// LITE MODIFICATION: upstream PR #6983 (pending merge)
 	protected $tabs			= array(LAN_GENERAL, LAN_FEATUREBOX_CUSTOM_FIELDS);
 
  	 	 	
@@ -77,7 +76,6 @@ class fb_category_ui extends e_admin_ui
 		'fb_category_class' 	=> array('title'=> LAN_VISIBILITY,		'type' => 'userclass',	'data' => 'int', 	'inline'=>true, 'width' => 'auto', 'filter' => true, 'batch' => true),
 		'fb_category_limit' 	=> array('title'=> LAN_LIMIT,			'type' => 'number',		'data' => 'int', 	'width' => '5%', 'thclass' => 'left', 'help' => 'number of items to be shown, 0 - show all'),
 		'fb_category_parms' 	=> array('title'=> FBLAN_32,		    'type' => 'textarea',	'data' => 'str', 	'width' => 'auto', 'thclass' => 'left', 'class' => 'left','writeParms' => array('expand'=>LAN_ADVANCED), 'help'=>FBLAN_33),
-		// LITE MODIFICATION: upstream PR #6983 (pending merge)
 		'fb_category_fields' 	=> array('title'=> LAN_FEATUREBOX_CUSTOM_FIELDS, 'type' => 'method',	'data' => 'json',	'tab' => 1, 'nolist' => true, 'writeParms' => array('nolabel' => 2)),
 
 		'options' 				=> array('title'=> LAN_OPTIONS,			'type' => null,								'width' => '10%', 'forced'=>TRUE, 'thclass' => 'center last', 'class' => 'center')
@@ -166,7 +164,6 @@ class fb_category_ui extends e_admin_ui
 		return $this->beforeSave($new_data, (array) $old_data, (int) $id);
 	}
 
-	// LITE MODIFICATION: upstream PR #6983 (pending merge)
 	/**
 	 * Gather the posted custom field definitions, guard what the dropped UNIQUE KEY
 	 * fb_category_template used to guard, then settle the sef. Returning false
@@ -179,7 +176,6 @@ class fb_category_ui extends e_admin_ui
 	 */
 	protected function beforeSave($new_data, $old_data, $id)
 	{
-		// LITE MODIFICATION: upstream PR #6983 (pending merge)
 		$new_data = e107::getCustomFields()->loadConfig(varset($old_data['fb_category_fields']))->processConfigPost('fb_category_fields', $new_data);
 
 		if(!$this->allowTemplate($new_data, $old_data))
@@ -257,7 +253,6 @@ class fb_category_ui extends e_admin_ui
 	}
 }
 
-// LITE MODIFICATION: upstream PR #6983 (pending merge)
 class fb_cat_form_ui extends e_admin_form_ui
 {
 	/**
@@ -281,6 +276,8 @@ class fb_cat_form_ui extends e_admin_form_ui
 
 class fb_main_ui extends e_admin_ui
 {
+	use \e107\Admin\CustomFieldsForm;
+
 	protected $pluginTitle		= 'Feature Box';
 	protected $pluginName		= 'featurebox';
 	protected $eventName 	= "featurebox";
@@ -292,7 +289,6 @@ class fb_main_ui extends e_admin_ui
 	protected $sortField		= 'fb_order';
 	protected $orderStep 		= 1;
 	protected $listOrder 		= 'fb_order asc';
-	// LITE MODIFICATION: upstream PR #6983 (pending merge)
 	protected $tabs				= array(LAN_GENERAL);
 
 	/** @var string[] category id => its fb_category_fields, for the categories that define any */
@@ -321,7 +317,6 @@ class fb_main_ui extends e_admin_ui
 		'fb_imageurl' 		=> array('title'=> FBLAN_27,		'type' => 'url',			'linkAddress' => true, 'width' => 'auto','writeParms'=>'size=xxlarge'),
 		'fb_class' 			=> array('title'=> LAN_VISIBILITY,		'type' => 'userclass',		'data' => 'int', 'inline'=>true, 'width' => 'auto', 'filter' => true, 'batch' => true),	// User id
 		'fb_order' 			=> array('title'=> LAN_ORDER,			'type' => 'number',			'data'=> 'int','width' => '5%' ),
-		// LITE MODIFICATION: upstream PR #6983 (pending merge)
 		'fb_fields' 		=> array('title'=> LAN_FEATUREBOX_CUSTOM_FIELDS,	'type' => 'hidden',	'data' => 'json', 'nolist' => true),
 		'options' 			=> array('title'=> LAN_OPTIONS,			'type' => null,				'forced'=>TRUE, 'width' => '10%', 'thclass' => 'center last', 'class' => 'center', 'readParms'=>'sort=1')
 	);
@@ -335,6 +330,13 @@ class fb_main_ui extends e_admin_ui
 	
 
 	
+	public function __construct($request, $response, $params = array())
+	{
+		parent::__construct($request, $response, $params);
+
+		$this->useCustomFields(e107::getCustomFields(), e107::getJs(), e107::getAjax());
+	}
+
 	function init()
 	{
 		$categories = array();
@@ -348,7 +350,6 @@ class fb_main_ui extends e_admin_ui
 			$id = $row['fb_category_id'];
 			$categories[$id] = $row['fb_category_title'];
 			$menuCat[plugin_featurebox_category::address($row)] = $row['fb_category_title'];
-			// LITE MODIFICATION: upstream PR #6983 (pending merge)
 
 			if(!empty($row['fb_category_fields']))
 			{
@@ -364,24 +365,20 @@ class fb_main_ui extends e_admin_ui
 		$this->prefs['menu_category']['writeParms']['optArray'] 	= $menuCat;
 		$this->prefs['menu_category']['readParms']['optArray'] 		= $menuCat;
 
-		// LITE MODIFICATION: upstream PR #6983 (pending merge)
 		$this->categories = $categories;
 		$this->firstCategory = (int) key($categories);
 		$request = $this->getRequest();
-		$action = $request->canonicalizeAction($this->getAction());
+		$reload = 'category-change';
 
-		if($action === $request->canonicalizeAction('create'))
+		if($request->canonicalizeAction($this->getAction()) === $request->canonicalizeAction('create'))
 		{
 			$this->fields['fb_category']['writeParms'] = array(
 				'optArray' => $categories,
-				'ajax'     => array('src' => e_SELF.'?mode=main&action=category-change', 'target' => e107::getCustomFields()->getTabId()),
+				'ajax'     => $this->customFieldsReload('main', $reload),
 			);
 		}
 
-		if(e_AJAX_REQUEST && isset($_POST['fb_category']) && $action === $request->canonicalizeAction('category-change'))
-		{
-			$this->sendCustomFieldsTab((int) $_POST['fb_category']);
-		}
+		$this->answerCustomFieldsReload($reload, 'fb_category', 'fb_fields', $this->categoryFields);
 	}
 
 	public function CreateObserver()
@@ -449,44 +446,12 @@ class fb_main_ui extends e_admin_ui
 	}
 
 	/**
-	 * Put the custom fields of a category on the form, on their own tab, which is hidden when the category defines none.
-	 *
 	 * @param int $category
 	 * @return void
 	 */
 	private function initCustomFields($category)
 	{
-		$fields = e107::getCustomFields()->loadConfig(varset($this->categoryFields[$category]));
-
-		if(empty($fields->getConfig()))
-		{
-			e107::css('inline', '.nav-tabs li a[href="#'.$fields->getTabId().'"] { display: none; }');
-		}
-
-		$fields->setAdminUIConfig('fb_fields', $this);
-	}
-
-	/**
-	 * Answer the create form's category dropdown with the custom fields of the category chosen, and end the request.
-	 *
-	 * @param int $category
-	 * @return void
-	 */
-	private function sendCustomFieldsTab($category)
-	{
-		$this->initCustomFields($category);
-
-		$fields = e107::getCustomFields();
-		$tab = '#'.$fields->getTabId();
-		$text = (string) $this->getUI()->renderCreateFieldset('create', array('tabs' => $this->getTabs(), 'legend' => '', 'fields' => $this->getFields()), $this->getModel(), $fields->getTabId());
-
-		$ajax = e107::getAjax();
-		$ajax->response(array(
-			$ajax->commandInvoke('a[href="'.$tab.'"]', empty($fields->getConfig()) ? 'fadeOut' : 'fadeInAdminTab'),
-			$ajax->commandInvoke('a[href="'.$tab.'"]', 'html', array($fields->getTabLabel())),
-			$ajax->commandInvoke($tab, 'html', array($text)),
-		));
-		exit;
+		$this->showCustomFields('fb_fields', varset($this->categoryFields[$category]));
 	}
 
 	/**
@@ -564,56 +529,9 @@ class fb_main_ui extends e_admin_ui
 	 */
 	private function mayHoldLinks($category, array $values, $from, array $stored, $item = null)
 	{
-		$before = array_intersect_key($stored, $this->urlFields($from));
-		$fields = $this->fields;
-		$names = array();
-		$new = array();
-		$old = array();
+		$leaving = varset($this->categoryFields[$from]);
 
-		foreach($this->urlFields($category) as $key => $title)
-		{
-			$name = 'fb_fields__'.$key;
-			$names[] = $name;
-
-			if($item !== null)
-			{
-				$this->fields[$name]['title'] = $title.' ('.$item.')';
-			}
-
-			if(isset($values[$key]))
-			{
-				$new[$name] = $values[$key];
-			}
-
-			if(isset($before[$key]))
-			{
-				$old[$name] = $before[$key];
-			}
-		}
-
-		$allowed = $this->maySaveLinkAddresses($names, $new, $old);
-		$this->fields = $fields;
-
-		return $allowed;
-	}
-
-	/**
-	 * @param int $category
-	 * @return string[] key => title of each of the category's url fields
-	 */
-	private function urlFields($category)
-	{
-		$titles = array();
-
-		foreach(e107::getCustomFields()->loadConfig(varset($this->categoryFields[$category]))->getConfig() as $key => $field)
-		{
-			if(varset($field['type']) === 'url')
-			{
-				$titles[$key] = varset($field['title'], $key);
-			}
-		}
-
-		return $titles;
+		return $this->mayHoldCustomFieldLinks('fb_fields', $values, varset($this->categoryFields[$category]), $leaving, array_intersect_key($stored, $this->customUrlFields($leaving)), $item);
 	}
 
 	/**

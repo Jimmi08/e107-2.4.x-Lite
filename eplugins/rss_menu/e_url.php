@@ -22,7 +22,6 @@ class rss_menu_url // plugin-folder + '_url'
 			'alias'			=> 'feed',
 			'regex'			=> '^{alias}/(.*)/rss/?([\d]*)?$',
 			'sef'			=> '{alias}/{rss_url}/rss/{rss_topicid}',
-			// LITE MODIFICATION: upstream PR #7022 (pending merge)
 			'redirect'		=> '{e_PLUGIN}rss_menu/rss.php?cat=$1&type=2&topic=$2',
 			'noOnline'		=> true,
 		);
@@ -31,7 +30,6 @@ class rss_menu_url // plugin-folder + '_url'
 			'alias'			=> 'feed',
 			'regex'			=> '^{alias}/(.*)/atom/?([\d]*)?$',
 			'sef'			=> '{alias}/{rss_url}/atom/{rss_topicid}',
-			// LITE MODIFICATION: upstream PR #7022 (pending merge)
 			'redirect'		=> '{e_PLUGIN}rss_menu/rss.php?cat=$1&type=4&topic=$2',
 			'noOnline'		=> true,
 		);

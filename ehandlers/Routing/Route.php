@@ -26,7 +26,6 @@ final class Route
 	/** @var callable */
 	private $factory;
 
-	// LITE MODIFICATION: upstream PR #6976 (pending merge)
 	/**
 	 * @param string $name
 	 * @param string $queryWord empty for a route no request reaches
@@ -38,7 +37,6 @@ final class Route
 		$this->queryWord = (string) $queryWord;
 		$this->factory = $factory;
 
-		// LITE MODIFICATION: upstream PR #6976 (pending merge)
 		if($this->name === '')
 		{
 			throw new \InvalidArgumentException('A route needs a name.');
@@ -55,7 +53,6 @@ final class Route
 	 */
 	public static function queryWord($name, $word, callable $factory)
 	{
-		// LITE MODIFICATION: upstream PR #6976 (pending merge)
 		$route = new self($name, $word, $factory);
 
 		if($route->queryWord === '')
@@ -92,7 +89,6 @@ final class Route
 	 */
 	public function match(Request $request)
 	{
-		// LITE MODIFICATION: upstream PR #6976 (pending merge)
 		return $request->hasLeadingQueryWord($this->queryWord) ? $this->toMatch() : null;
 	}
 

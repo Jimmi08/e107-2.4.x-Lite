@@ -1252,6 +1252,10 @@ class e_library_manager
 
 		$library['installed'] = false;
 
+		// TODO:
+		// Invoke callbacks in the 'pre_detect' group.
+		$this->invoke('pre_detect', $library);
+
 		// Check whether the library exists.
 		if(!isset($library['library_path']) && !empty($library['machine_name']))
 		{
@@ -1262,17 +1266,13 @@ class e_library_manager
 
 		if(empty($library['library_path']) || (!empty($libraryPath) && !file_exists($libraryPath) && strpos($libraryPath, 'http') !== 0))
 		{
-			$library['error'] = LAN_NOT_FOUND;
+			$library['error'] = $this->notFoundStatus();
 
 			$replace_with = array($name);
 			$library['error_message'] = e107::getParser()->lanVars(LAN_LIBRARY_MANAGER_03, $replace_with, true);
 
 			return $library;
 		}
-
-		// TODO:
-		// Invoke callbacks in the 'pre_detect' group.
-		$this->invoke('pre_detect', $library);
 
 		if($force === true)
 		{
@@ -1469,7 +1469,7 @@ class e_library_manager
 
 					if(!$variant['installed'])
 					{
-						$variant['error'] = LAN_NOT_FOUND;
+						$variant['error'] = $this->notFoundStatus();
 
 						$replace_with = array($variant_name, $library['name']);
 						$variant['error_message'] = e107::getParser()->lanVars(LAN_LIBRARY_MANAGER_06, $replace_with, true);
@@ -1732,7 +1732,6 @@ class e_library_manager
 			);
 
 			$themes[] = array(
-				// LITE MODIFICATION: upstream PR #7035 (pending merge)
 				'name'  => e107::getThemeInfo('admin'),
 				'file'  => 'admin_theme_library',
 				'class' => 'admin_theme_library',
@@ -2059,7 +2058,6 @@ class e_library_manager
 	private function loadFiles($library, $types = array('js', 'css'))
 	{
 		$siteTheme = e107::getPref('sitetheme');
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		$adminTheme = e107::getThemeInfo('admin');
 
 		// Load integration_files.
@@ -2410,6 +2408,16 @@ class e_library_manager
 				}
 			}
 		}
+	}
+
+	/**
+	 * The status {@see e_library_manager::detect()} gives a library or variant it cannot find, in English where the admin phrases are not loaded.
+	 *
+	 * @return string
+	 */
+	private function notFoundStatus()
+	{
+		return defset('LAN_NOT_FOUND', 'Not Found!');
 	}
 
 	/**

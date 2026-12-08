@@ -43,15 +43,12 @@ class page_related // replace 'e_' with 'plugin-folder_'
 			{
 				$row    = pageHelper::addSefFields($row);
 				
-				// LITE MODIFICATION: upstream PR #7028 (pending merge)
 				$route = !empty($row['page_chapter']) ? 'page/view/index' : 'page/view/other';
 
 				$items[] = array(
-					// LITE MODIFICATION: upstream PR #7028 (pending merge)
 					'title'			=> $row['page_title'],
 					'url'			=> e107::getUrl()->create($route, $row), // '{e_BASE}news.php?extend.'.$row['news_id'],
 					'summary'		=> $row['page_metadscr'],
-					// LITE MODIFICATION: upstream PR #7028 (pending merge)
 					'image'			=> (!empty($row['menu_image']) && !e107::getParser()->isVideo($row['menu_image'])) ? $row['menu_image'] : $row['page_metaimage']
 				);
 			}

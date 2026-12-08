@@ -17,8 +17,6 @@ namespace e107\Shims;
 trait InternalShimsTrait
 {
 	use Internal\GetParentClassTrait;
-	// LITE MODIFICATION: upstream PR #7009 (pending merge)
-	use Internal\ParseErrorTrait;
 	use Internal\ReadfileTrait;
 	use Internal\SessionCreateIdTrait;
 	use Internal\SetcookieTrait;

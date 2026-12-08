@@ -59,7 +59,6 @@ final class RouteTable
 
 		return null;
 	}
-	// LITE MODIFICATION: upstream PR #6976 (pending merge)
 
 	/**
 	 * @param string $name

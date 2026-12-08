@@ -310,11 +310,22 @@ e107::getSingleton('e107_traffic'); // We start traffic counting ASAP
 //DEPRECATED, BC, $e107->sql caught by __get()
 /** @var e_db $sql */
 $sql = e107::getDb();
-$sql->db_SetErrorReporting(false);
+$sql->setErrorReporting(false);
 
 $dbg->logTime('SQL Connect');
 
-$merror=$sql->db_Connect($sql_info['server'], $sql_info['user'], $sql_info['password'], varset($sql_info['db'], $sql_info['db']));
+if(!$sql->connect($sql_info['server'], $sql_info['user'], $sql_info['password']))
+{
+	error_log('e107: unable to connect to the database server '.$sql_info['server'].' as '.$sql_info['user'].': '.$sql->getLastErrorText().'. Check the database settings in e107_config.php.');
+	$e107->renderConfigurationIssue();
+}
+
+if(!$sql->database(varset($sql_info['db'], $sql_info['db'])))
+{
+	error_log('e107: connected to the database server '.$sql_info['server'].' but the database '.$sql_info['db'].' could not be selected: '.$sql->getLastErrorText().'. Check the database name in e107_config.php.');
+	$e107->renderConfigurationIssue();
+}
+
 // create after the initial connection.
 //DEPRECATED, BC, call the method only when needed
 $sql2 = e107::getDb('sql2'); //TODO find & replace all $sql2 calls
@@ -326,17 +337,6 @@ if(!isset($_E107['no_log']))
 {
 	$admin_log = e107::getLog(); //TODO - find & replace $admin_log, $e107->admin_log
 }
-	if($merror === 'e1')
-	{
-		error_log('e107: unable to connect to the database server '.$sql_info['server'].' as '.$sql_info['user'].': '.$sql->getLastErrorText().'. Check the database settings in e107_config.php.');
-		$e107->renderConfigurationIssue();
-	}
-
-	if ($merror === 'e2')
-	{
-		error_log('e107: connected to the database server '.$sql_info['server'].' but the database '.$sql_info['db'].' could not be selected: '.$sql->getLastErrorText().'. Check the database name in e107_config.php.');
-		$e107->renderConfigurationIssue();
-	}
 unset($sql_info);
 
 //
@@ -448,7 +448,6 @@ if(empty($_E107['cli']) && e107::getPref('ssl_enabled') &&  !deftrue('e_SSL_DISA
 		e107::redirect($url);
 		exit;
 	}
-	// LITE MODIFICATION: upstream PR #7016 (pending merge)
 
 	header('Content-Security-Policy: upgrade-insecure-requests', false);
 }
@@ -562,10 +561,9 @@ if(!isset($_E107['no_lan']))
 
 	if((e_ADMIN_AREA === true) && !empty($pref['adminlanguage']))
 	{
-		$lanFallback->leaveTo(array(
-			$lanFallback->translatePath($customLan, e_LANGUAGE, $pref['adminlanguage']),
-			$lanFallback->translatePath($customLan2, e_LANGUAGE, $pref['adminlanguage']),
-		), true);
+		$customLan = $lanFallback->translatePath($customLan, e_LANGUAGE, $pref['adminlanguage']);
+		$customLan2 = $lanFallback->translatePath($customLan2, e_LANGUAGE, $pref['adminlanguage']);
+		$lanFallback->leaveTo(array($customLan, $customLan2), true);
 		e107::includeLan(e_LANGUAGEDIR.$pref['adminlanguage'].'/'.$pref['adminlanguage'].'.php');
 	}
 	else
@@ -1036,7 +1034,6 @@ if(!defined('THEME') && !isset($_E107['no_theme']))
 {
 	$dbg->logTime('Find/Load Theme');
 
-	// LITE MODIFICATION: upstream PR #7035 (pending merge)
 	if (e_ADMIN_AREA)
 	{
 		e_theme::initTheme(e107::getThemeInfo('admin'));
@@ -1083,7 +1080,6 @@ if(!isset($_E107['no_theme']))
 	if(e_ADMIN_AREA)
 	{
 		$dbg->logTime('Loading Admin Theme');
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		if(deftrue('e_MENUMANAGER_ACTIVE')) // no admin theme when previewing.
 		{
 			require_once (THEME.'theme.php');
@@ -1774,7 +1770,6 @@ function init_session()
 
 $dbg->logTime('Go online');
 
-// LITE MODIFICATION: upstream PR #7022 (pending merge)
 if(!isset($_E107['no_online']) && !empty($_E107['single_entry']))
 {
 	$route = e_url::instance()->matchRoute();

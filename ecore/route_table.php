@@ -9,7 +9,6 @@
  * The core route table, composed from routes.php for everything that consults it.
  *
  */
-// LITE MODIFICATION: upstream PR #6976 (pending merge)
 
 if (!defined('e107_INIT')) { exit; }
 
