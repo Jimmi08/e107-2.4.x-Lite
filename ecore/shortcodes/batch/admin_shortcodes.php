@@ -1988,7 +1988,6 @@ Inverse 	10 	<span class="badge badge-inverse">10</span>
 
 		$tmpl = strtoupper(varset($parms['tmpl'], 'E_ADMIN_NAVIGATION'));
 	//	global $$tmpl;
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		$template = e107::getCoreTemplate('admin', 'nav', 'admin');
 
 

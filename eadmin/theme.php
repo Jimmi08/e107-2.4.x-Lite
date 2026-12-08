@@ -406,7 +406,6 @@ class theme_admin_ui extends e_admin_ui
 
 		private	function setAdminTheme($folder)
 		{
-			// LITE MODIFICATION: upstream PR #7035 (pending merge)
 			if(!e107::getTheme()->hasAdminSide($folder))
 			{
 				e107::getMessage()->addError(TPVLAN_REFUSED_NOT_AN_ADMIN_THEME);
@@ -890,7 +889,6 @@ class theme_admin_online_tree_model extends e_tree_model
 class theme_admin_form_ui extends e_admin_form_ui
 {
 
-	// LITE MODIFICATION: upstream PR #7035 (pending merge)
 	function price($curVal)
 	{
 		if($this->getController()->getAction() == 'choose')
@@ -951,7 +949,6 @@ class theme_admin_form_ui extends e_admin_form_ui
 		$info_icon 		= "<a class='btn btn-default btn-secondary btn-small btn-sm btn-inverse e-modal'  data-modal-caption=\"".$theme['name']." ".$theme['version']."\" href='".$infoPath."'  title='".TPVLAN_7."'>".$tp->toGlyph('fa-info-circle',array('size'=>'2x'))."</a>";
 		$admin_icon     = '';
 
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		if($disabled === '' && e107::getTheme()->hasAdminSide($theme['path']))
 		{
 			$admin_icon 	= ($pref['admintheme'] !== $theme['path'] ) ? "<button class='btn btn-default btn-secondary btn-small btn-sm btn-inverse' type='submit'   name='selectadmin[".$theme['path']."]' alt=\"".TPVLAN_32."\" title=\"".TPVLAN_32."\" >".$tp->toGlyph('fa-gears',array('size'=>'2x'))."</button>" : "<button class='btn btn-small btn-default btn-secondary btn-sm btn-inverse' type='button'>".$tp->toGlyph('fa-check',array('size'=>'2x'))."</button>";

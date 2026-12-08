@@ -118,7 +118,6 @@ class plugin_featurebox_item extends e_model
 		return e107::getParser()->toHTML($this->get('fb_text'), true, 'BODY');
 	}
 
-	// LITE MODIFICATION: upstream PR #6983 (pending merge)
 	/**
 	 * One of the custom fields the item's category defines.
 	 * Parameter list:

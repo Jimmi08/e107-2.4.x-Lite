@@ -1732,7 +1732,6 @@ class e_library_manager
 			);
 
 			$themes[] = array(
-				// LITE MODIFICATION: upstream PR #7035 (pending merge)
 				'name'  => e107::getThemeInfo('admin'),
 				'file'  => 'admin_theme_library',
 				'class' => 'admin_theme_library',
@@ -2059,7 +2058,6 @@ class e_library_manager
 	private function loadFiles($library, $types = array('js', 'css'))
 	{
 		$siteTheme = e107::getPref('sitetheme');
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		$adminTheme = e107::getThemeInfo('admin');
 
 		// Load integration_files.

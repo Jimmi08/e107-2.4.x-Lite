@@ -32,7 +32,6 @@ class e_url
 
 	private $_legacyAliases = array();
 
-	// LITE MODIFICATION: upstream PR #7022 (pending merge)
 	/** @var array[]|null what {@see e_url::matches()} found, null until it has looked */
 	private $_matches = null;
 
@@ -129,7 +128,6 @@ class e_url
 	}
 
 
-	// LITE MODIFICATION: upstream PR #7022 (pending merge)
 	/**
 	 * The e_url.php route this request takes, found without acting on it; {@see e_url::run()} acts on the same match.
 	 *
@@ -150,14 +148,11 @@ class e_url
 	 */
 	public function run()
 	{
-		// LITE MODIFICATION: upstream PR #7022 (pending merge)
 		if(empty($this->_request)) // likely 'index.php' ie. the home page.
 		{
-			// LITE MODIFICATION: upstream PR #7022 (pending merge)
 			e107::canonical('_SITEURL_');
 		}
 
-		// LITE MODIFICATION: upstream PR #7022 (pending merge)
 		foreach($this->matches() as $match)
 		{
 			foreach($match['get'] as $gk=>$gv)
@@ -224,7 +219,6 @@ class e_url
 		return $this->_matches = ($matches === false) ? array() : $matches;
 	}
 
-	// LITE MODIFICATION: upstream PR #7022 (pending merge)
 	/**
 	 * @param string $request
 	 * @param string $asked the query string the request carried, when $request is its path alone
@@ -240,7 +234,6 @@ class e_url
 		}
 
 		$matched = false;
-		// LITE MODIFICATION: upstream PR #7022 (pending merge)
 		$matches = array();
 		$replaceAlias = array('{alias}\/?','{alias}/?','{alias}\/','{alias}/',);
 
@@ -313,7 +306,6 @@ class e_url
 						continue;
 					}
 
-					// LITE MODIFICATION: upstream PR #7022 (pending merge)
 					$exists = file_exists($file);
 					$matches[] = array('plug' => $plug, 'key' => $k, 'config' => $v, 'file' => $file, 'query' => $pageQuery, 'get' => $get, 'redirect' => $redirect, 'exists' => $exists);
 
@@ -326,7 +318,6 @@ class e_url
 
 		}
 
-		// LITE MODIFICATION: upstream PR #7022 (pending merge)
 		return $matched ? $matches : false;
 	}
 
@@ -385,7 +376,6 @@ class eFront
 	 * @var string path to file to include - the old deprecated way of delivering content
 	 */
 	protected static $_legacy = '';
-	// LITE MODIFICATION: upstream PR #6976 (pending merge)
 
 	/**
 	 * @var string the route that answers a failure the not-found route does not
@@ -500,14 +490,12 @@ class eFront
 			}
 			catch(eException $e)
 			{
-				// LITE MODIFICATION: upstream PR #6976 (pending merge)
 				$this->forwardFailure($request, $e);
 			}
 
 			
 		} while (!$request->isDispatched());
 	}
-	// LITE MODIFICATION: upstream PR #6976 (pending merge)
 
 	/**
 	 * Hands a failed request to the route that answers the failure, for the next dispatch; a request that has been through the server error route already is ended in plain text with a 500.
@@ -574,12 +562,10 @@ class eFront
 		try 
 		{
 			$this->dispatch();
-			// LITE MODIFICATION: upstream PR #6976 (pending merge)
 			$this->refuseAMissingLegacyScript();
 		}
 		catch(eException $e)
 		{
-			// LITE MODIFICATION: upstream PR #6976 (pending merge)
 			$this->forwardFailure($this->getRequest(), $e);
 			$this->run();
 		}
@@ -735,24 +721,20 @@ class eDispatcher
 				e107::getRedirect()->redirect(e_ADMIN."admin.php");	
 			}
 			
-			// LITE MODIFICATION: upstream PR #6976 (pending merge)
 			throw new eException("Invalid controller '".$controllerName."'", 404);
 		}
 		
 		$controller = new $className($request, $response);
 		if(!($controller instanceof eController))
 		{
-			// LITE MODIFICATION: upstream PR #6976 (pending merge)
 			throw new eException("Controller $className is not an instance of eController");
 		}
 		
 		$actionName = $request->getActionMethodName();
 		
-		// LITE MODIFICATION: upstream PR #6976 (pending merge)
 		$buffers = ob_get_level();
 		ob_start();
 		
-		// LITE MODIFICATION: upstream PR #6976 (pending merge)
 		try
 		{
 			$controller->dispatch($actionName);
@@ -3352,7 +3334,6 @@ class eController
 			{
 				//TODO not found method by controller or default one
 				$action = (string) substr($actionMethodName, 6);
-				// LITE MODIFICATION: upstream PR #6976 (pending merge)
 				throw new eException('Action "'.$action.'" does not exist', 404);
 			}
 		}

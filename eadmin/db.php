@@ -182,7 +182,6 @@ class system_tools
 	/** @var db_verify|null */
 	private $dbv;
 
-	// LITE MODIFICATION: upstream PR #7016 (pending merge)
 	/** @var array<string, string[]> the columns of stored content that can spell out an address, by table */
 	private static $contentColumns = array(
 		'news' => array('news_body', 'news_extended'),
@@ -211,7 +210,6 @@ class system_tools
 			'importForm'			=> array('diz'=>DBLAN_59, 'label'=> DBLAN_59, 'icon'=>'fas-file-import.glyph'),
 			'exportForm'			=> array('diz'=>DBLAN_58, 'label'=> DBLAN_58, 'icon'=>'fas-file-export.glyph'),
 			'sc_override_scan'		=> array('diz'=>DBLAN_55, 'label'=> DBLAN_56, 'icon'=>'fas-search.glyph'),
-			// LITE MODIFICATION: upstream PR #7016 (pending merge)
 			'http_content'			=> array('diz'=>DBLAN_HTTP_CONTENT_HELP, 'label'=> DBLAN_HTTP_CONTENT, 'icon'=>'fas-unlock.glyph'),
 			'convert_to_utf8'		=> array('diz'=>DBLAN_64,'label'=>DBLAN_65, 'icon'=>'fas-language.glyph'),
 			'correct_perms'			=> array('diz'=>DBLAN_66,'label'=>DBLAN_67, 'icon'=>'fas-folder.glyph'),
@@ -380,7 +378,6 @@ class system_tools
 			return;
 		}
 
-		// LITE MODIFICATION: upstream PR #7016 (pending merge)
 		if(varset($_GET['mode']) == 'http_content')
 		{
 			$this->httpContent();
@@ -853,7 +850,6 @@ class system_tools
 			$mes->addError(defset('DBLAN_SITE_FOLDER_FAILED', "These files could not be moved:")."<ul><li>".implode("</li><li>", $failed)."</li></ul>");
 		}
 
-		// LITE MODIFICATION: upstream PR #7016 (pending merge)
 		$references = self::tablesWithRows($this->contentRowsContaining(array(e107::getFolder('media_base').$hash.'/', e107::getFolder('system_base').$hash.'/')));
 
 		if(!empty($references))
@@ -889,7 +885,6 @@ class system_tools
 		}
 	}
 
-	// LITE MODIFICATION: upstream PR #7016 (pending merge)
 	/**
 	 * Lists the content tables that still embed this site's own address over http://; it changes nothing.
 	 *
@@ -930,7 +925,6 @@ class system_tools
 	{
 		$found = array();
 
-		// LITE MODIFICATION: upstream PR #7016 (pending merge)
 		foreach($rows as $table => $count)
 		{
 			if($count > 0)
@@ -961,7 +955,6 @@ class system_tools
 			}
 
 			$query = $sql->createQueryBuilder()->from($table);
-			// LITE MODIFICATION: upstream PR #7016 (pending merge)
 			$expr = $query->expr();
 			$matches = array();
 
@@ -969,7 +962,6 @@ class system_tools
 			{
 				foreach($needles as $needle)
 				{
-					// LITE MODIFICATION: upstream PR #7016 (pending merge)
 					$matches[] = $expr->contains($column, $needle);
 				}
 			}

@@ -102,7 +102,6 @@ class featurebox_setup
 		// DDL through the schema builder: createTableRaw() owns the CREATE TABLE
 		// envelope (fail-closed table identifier + ENGINE option) while the static
 		// column/key block rides through as a vouched SqlFragment fragment.
-		// LITE MODIFICATION: upstream PR #6983 (pending merge)
 		e107::getDb()->schema()->createTableRaw('featurebox_category', SqlFragment::raw("
 		  `fb_category_id` tinyint(3) unsigned NOT NULL AUTO_INCREMENT,
 		  `fb_category_title` varchar(200) NOT NULL DEFAULT '',

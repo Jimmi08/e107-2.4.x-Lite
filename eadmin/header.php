@@ -562,7 +562,6 @@ if($e107_popup != 1)
 	if(!deftrue('e_IFRAME'))
 	{
 		//removed  check strpos(e_SELF.'?'.e_QUERY, 'menus.php?configure') === FALSE
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		$ADMIN_HEADER = e107::getCoreTemplate('admin', 'header', 'admin');
 		$ADMIN_MODAL = e107::getCoreTemplate('admin', 'modal', 'admin');
 

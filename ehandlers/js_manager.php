@@ -1727,7 +1727,6 @@ class e_jsmanager
 	 */
 	private function addCache($type,$path)
 	{
-		// LITE MODIFICATION: upstream PR #6973 (pending merge)
 		if($this->_cache_enabled != true  || $this->isInAdmin() || strpos($path, '//') === 0 || strpos($path, 'wysiwyg.php')!==false || strpos($path, 'tinymce4/engines/')!==false )
 		{
 			return false;
@@ -2100,7 +2099,6 @@ class e_jsmanager
 	public function getCurrentTheme()
 	{
 		// XXX - USERTHEME is defined only on user session init
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		return ($this->isInAdmin() ? e107::getThemeInfo('admin') : deftrue('USERTHEME', e107::getPref('sitetheme')));
 	}
 

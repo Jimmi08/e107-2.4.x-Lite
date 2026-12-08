@@ -7,7 +7,6 @@
  * GNU General Public License (http://www.gnu.org/licenses/gpl.txt)
  *
  */
-// LITE MODIFICATION: upstream PR #6976 (pending merge)
 
 namespace e107\System;
 

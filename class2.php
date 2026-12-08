@@ -448,7 +448,6 @@ if(empty($_E107['cli']) && e107::getPref('ssl_enabled') &&  !deftrue('e_SSL_DISA
 		e107::redirect($url);
 		exit;
 	}
-	// LITE MODIFICATION: upstream PR #7016 (pending merge)
 
 	header('Content-Security-Policy: upgrade-insecure-requests', false);
 }
@@ -1036,7 +1035,6 @@ if(!defined('THEME') && !isset($_E107['no_theme']))
 {
 	$dbg->logTime('Find/Load Theme');
 
-	// LITE MODIFICATION: upstream PR #7035 (pending merge)
 	if (e_ADMIN_AREA)
 	{
 		e_theme::initTheme(e107::getThemeInfo('admin'));
@@ -1083,7 +1081,6 @@ if(!isset($_E107['no_theme']))
 	if(e_ADMIN_AREA)
 	{
 		$dbg->logTime('Loading Admin Theme');
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		if(deftrue('e_MENUMANAGER_ACTIVE')) // no admin theme when previewing.
 		{
 			require_once (THEME.'theme.php');
@@ -1774,7 +1771,6 @@ function init_session()
 
 $dbg->logTime('Go online');
 
-// LITE MODIFICATION: upstream PR #7022 (pending merge)
 if(!isset($_E107['no_online']) && !empty($_E107['single_entry']))
 {
 	$route = e_url::instance()->matchRoute();

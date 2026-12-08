@@ -78,7 +78,6 @@ class e_theme
 			$this->load($options['force']);
 		}
 
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		$adminCss = $this->getAdminCss();
 
 		if($adminCss !== null)
@@ -205,7 +204,6 @@ class e_theme
 			$themeXMLData = $this->get('css');
 		}
 
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		return self::inScope($themeXMLData, $scope);
 
 	}
@@ -252,7 +250,6 @@ class e_theme
 
 	}
 
-	// LITE MODIFICATION: upstream PR #7035 (pending merge)
 	/**
 	 * Whether a theme can be the admin theme: installed, named with A-Z, a-z, 0-9, _ and - only, and declaring an admin-scope stylesheet in its theme.xml or shipping an admin_theme.php.
 	 *
@@ -1327,7 +1324,6 @@ class e_theme
 
 		if(deftrue('e_ADMIN_AREA'))
 		{
-			// LITE MODIFICATION: upstream PR #7035 (pending merge)
 			$adminCss = e107::getTheme('current')->getAdminCss();
 			define('THEME_STYLE', ($adminCss !== null) ? $adminCss : varset($pref['admincss']));
 			self::initThemeLayout();  // the equivalent for frontend is in header_default.php
@@ -1478,7 +1474,6 @@ class themeHandler
 	const RENDER_SITEPREFS = 1;
 	const RENDER_ADMINPREFS = 2;
 
-	// LITE MODIFICATION: upstream PR #7035 (pending merge)
 	/**
 	 * The dashboard style admin.php renders for a stored adminstyle: that style, or infopanel when it is retired or has no file in e107_admin/includes/.
 	 *
@@ -2204,7 +2199,6 @@ class themeHandler
 	{
 		$ns = e107::getRender();
 		$pref = e107::getPref();
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 
 		if($mode === self::RENDER_ADMINPREFS && ($adminCss = e107::getTheme('admin')->getAdminCss()) !== null)
 		{
@@ -2491,7 +2485,6 @@ class themeHandler
 						$file = e107::getFile();
 
 						$adminstyles = $file->get_files(e_ADMIN."includes");
-						// LITE MODIFICATION: upstream PR #7035 (pending merge)
 						$adminstyle = self::getAdminStyle(varset($pref['adminstyle']));
 
 						$astext = "\n<select id='mode2' name='adminstyle' class='form-control input-medium'>\n";
@@ -2499,7 +2492,6 @@ class themeHandler
 						foreach ($adminstyles as $as)
 						{
 							$style = str_replace(".php", "", $as['fname']);
-							// LITE MODIFICATION: upstream PR #7035 (pending merge)
 							$astext .= "<option value='{$style}' ".($adminstyle == $style ? " selected='selected'" : "").">".$style."</option>\n";
 						}
 						$astext .= "</select>";
@@ -3153,12 +3145,10 @@ class themeHandler
 		$parms = [];
 		$parms['path'] = e_THEME . $theme['path'] . '/';
 		$parms['block-class'] = 'admin-css-selector col-md-3';
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		$parms['placeholder'] = true;
 
 		foreach($theme['css'] as $val)
 		{
-			// LITE MODIFICATION: upstream PR #7035 (pending merge)
 			if(empty($val['thumbnail']) && $mode !== self::RENDER_ADMINPREFS)
 			{
 				continue;

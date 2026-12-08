@@ -48,7 +48,6 @@ class core_system_error_controller extends eController
 	 */
 	public function actionForbidden()
 	{
-		// LITE MODIFICATION: upstream PR #6976 (pending merge)
 		$this->answerWithRoute('system/error/forbidden');
 	}
 
@@ -57,7 +56,6 @@ class core_system_error_controller extends eController
 	 */
 	public function actionNotfound()
 	{
-		// LITE MODIFICATION: upstream PR #6976 (pending merge)
 		$this->answerWithRoute('system/error/notfound');
 	}
 

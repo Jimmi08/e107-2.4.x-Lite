@@ -17,7 +17,6 @@ return [
     'LAN_CHECK_17' => "A write problem occured while trying to save the file.",
     'LAN_CHECK_18' => "Language files in the standard format are NOT available for this plugin/theme.",
     'LAN_CHECK_19' => "Non-UTF-8 characters found!",
-    // LITE MODIFICATION: upstream PR #7009 (pending merge)
     'LAN_CHECK_PARSE_ERROR' => "PHP cannot parse this file, so e107 cannot load it as written: [x]",
     'LAN_CHECK_PARSE_UNCHECKED' => "Verify could not check whether PHP can parse these files, because PHP [x] on this server cannot tell.",
     'LAN_CHECK_20' => "Generate Language Pack",
@@ -47,7 +46,6 @@ return [
     'LANG_LAN_157' => "[x] missing/invalid phrase(s)",
     'LANG_LAN_158' => "[x] file(s) with BOM/illegal characters",
     'LANG_LAN_159' => "[x] non-UTF8 phrase(s)",
-    // LITE MODIFICATION: upstream PR #7009 (pending merge)
     'LANG_LAN_PARSE_ERRORS' => "[x] file(s) PHP cannot parse",
     'LANG_LAN_160' => "Tip: open the [x] tab to see the affected files/keys. Enable [y] in [z] to bypass this check and generate the pack anyway.",
     'LANG_LAN_AGR' => "Note: By using these tools you agree to share your language pack(s) with the e107 community.",

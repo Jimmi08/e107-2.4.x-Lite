@@ -24,7 +24,6 @@ e107::getDebug()->logTime('(Start auth.php)');
 
 define('e_CAPTCHA_FONTCOLOR','#F9A533');
 
-// LITE MODIFICATION: upstream PR #7035 (pending merge)
 // Check Admin-Perms for current language and redirect if necessary. 
 if(USER && !getperms('0') && vartrue($pref['multilanguage']) && !getperms(e_LANGUAGE) && empty($_E107['no_language_perm_check']))
 {

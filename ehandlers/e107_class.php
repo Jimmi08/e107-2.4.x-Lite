@@ -1895,13 +1895,11 @@ class e107
 	public static function getTheme($themedir='front', $clearCache=false)
 	{
 
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		if ($themedir === 'current')
 		{
 			// If we are in the admin area.
 			if (deftrue('e_ADMIN_AREA', false))
 			{
-				// LITE MODIFICATION: upstream PR #7035 (pending merge)
 				$themedir = self::getThemeInfo('admin');
 			}
 			elseif(defined('PREVIEWTHEME'))
@@ -1913,7 +1911,6 @@ class e107
 				$themedir= deftrue('USERTHEME', self::getPref('sitetheme'));
 			}
 		}
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		elseif(!defined('E107_INSTALL'))
 		{
 			if($themedir === 'front')
@@ -3310,7 +3307,6 @@ class e107
 		return $new_addon;
 	}
 
-	// LITE MODIFICATION: upstream PR #7035 (pending merge)
 	/**
 	 * Get theme name or path.
 	 *
@@ -3320,7 +3316,6 @@ class e107
 	 */
 	public static function getThemeInfo($for = true, $path = '')
 	{
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		static $adminThemes = array();
 
 		if($for === true)
@@ -3330,7 +3325,6 @@ class e107
 		switch($for )
 		{
 			case 'admin':
-				// LITE MODIFICATION: upstream PR #7035 (pending merge)
 				$stored = self::getPref('admintheme');
 				$stored = is_string($stored) ? $stored : '';
 
@@ -3388,7 +3382,6 @@ class e107
 			return $temp;
 		}
 
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		$ADMIN_ICONS_TEMPLATE = self::getCoreTemplate('admin_icons', null, 'admin');
 
 		$kadmin = 'css/kadmin.css';
@@ -3410,7 +3403,6 @@ class e107
 
 		foreach($ADMIN_ICONS_TEMPLATE as $def=>$val)
 		{
-			// LITE MODIFICATION: upstream PR #7035 (pending merge)
 			if(!defined($def))
 			{
 				define($def, $val);
@@ -3422,7 +3414,6 @@ class e107
 		return $ADMIN_ICONS_TEMPLATE;
 	}
 
-	// LITE MODIFICATION: upstream PR #7035 (pending merge)
 	/**
 	 * Retrieve core template path
 	 * Example: <code>echo e107::coreTemplatePath('admin_icons');</code>
@@ -3438,7 +3429,6 @@ class e107
 		$curTheme 					= self::getThemeInfo($override, 'rel');
 
 		$override_path 				= $override ? $curTheme.'templates/'.$id.'_template.php' : null;
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		$legacy_override_path 		= $override && $override !== 'admin' ? $curTheme.$id.'_template.php' : null;
 
 		$core_path 					= e_CORE.'templates/'.$id.'_template.php'; // default
@@ -3724,7 +3714,6 @@ class e107
 		return ($override_path && is_readable($override_path) ? $override_path : $default_path);
 	}
 
-	// LITE MODIFICATION: upstream PR #7035 (pending merge)
 	/**
 	 * Get core template. Use this method for templates, which are following the
 	 * new template standards:
@@ -3752,7 +3741,6 @@ class e107
 	 */
 	public static function getCoreTemplate($id, $key = null, $override = true, $merge = false, $info = false)
 	{
-		// LITE MODIFICATION: upstream PR #7035 (pending merge)
 		$reg_path = 'core/e107/templates/'.$id.($override ? '/ext' : '').($override === 'admin' ? '/admin' : '');
 		$path = self::coreTemplatePath($id, $override);
 		$id = str_replace('/', '_', $id);

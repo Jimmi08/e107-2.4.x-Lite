@@ -55,7 +55,6 @@ e107::loadAdminIcons(); // Needs to be loaded before infopanel AND in boot.php
 
 $e_sub_cat = 'main';
 
-// LITE MODIFICATION: upstream PR #7035 (pending merge)
 $pref['adminstyle'] = themeHandler::getAdminStyle(varset($pref['adminstyle']));
 
 // LITE MODIFICATION: 'dashboard' added to the adminstyle whitelist.
@@ -99,7 +98,6 @@ e107::getDebug()->logTime('(Start Admin Checks)');
 e107::getDebug()->logTime('(After Admin Checks)');
 $mes = e107::getMessage();
 
-// LITE MODIFICATION: upstream PR #7035 (pending merge)
 
 
 

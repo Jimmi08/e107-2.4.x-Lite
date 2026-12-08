@@ -9,7 +9,6 @@
  * Shims for PHP internal functions
  * token_get_all() with TOKEN_PARSE
  */
-// LITE MODIFICATION: upstream PR #7009 (pending merge)
 
 namespace e107\Shims\Internal;
 

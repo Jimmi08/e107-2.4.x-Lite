@@ -393,7 +393,6 @@ class eIPHandler
 
 		if(!is_readable($fileName)) // Note readable, but the IP is still banned, so half further script execution.
 		{
-			// LITE MODIFICATION: upstream PR #7022 (pending merge)
 			$this->refuseRequest(403, ($this->debug === true || defset('e_DEBUG') === true) ? 'Your IP is banned!' : '');
 		}
 
@@ -401,7 +400,6 @@ class eIPHandler
 		if ($vals === FALSE || count($vals) == 0) return;
 		if (strpos($vals[0], '<?php') !== 0)
 		{
-			// LITE MODIFICATION: upstream PR #7022 (pending merge)
 			$this->refuseRequest(403, 'Invalid message file');
 		}
 		unset($vals[0]);
@@ -435,7 +433,6 @@ class eIPHandler
 					print_a("User Banned");
 				}
 
-				// LITE MODIFICATION: upstream PR #7022 (pending merge)
 				$this->refuseRequest(403, $line);
 			}
 		}
@@ -443,7 +440,6 @@ class eIPHandler
 		$this->logBanItem($code, 'Unmatched action: '.$search.' - no block implemented');
 	}
 
-	// LITE MODIFICATION: upstream PR #7022 (pending merge)
 	/**
 	 * End the request with HTTP status $status and $body: 403 for a banned address, 429 for a flooding one.
 	 *
