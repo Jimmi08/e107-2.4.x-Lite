@@ -634,3 +634,82 @@ Counted with `git grep` over the tracked `*.php`, `*.js`, `*.css` files (combine
   where only a PR marker line was removed.
 - `git status` clean, no `.rej` / `.orig`.
 - Branch `sync-upstream-2026-12-08` pushed; no merge, no PR, nothing pushed to `main`.
+
+---
+
+## Contact (1:1 from upstream)
+
+Added after round 6 on the same branch and the same baseline (`cc2d22cd3`). Commit `b2f935c00`
+"sync(contact): take contact from upstream cc2d22cd3". HEAD before: `280739726`.
+
+**Updated rule:** root `contact.php` and the plugin `contact` are synced from upstream from now on. `contact.php` is
+removed from the "pending, do not add" list (§7.2) and `contact` from the skipped upstream-only plugins (§7.6); the
+lists in sections 5 and 8 above describe the state before this change.
+
+### Files added (Lite paths)
+
+- `contact.php`
+- `eplugins/contact/contact_menu.php`
+- `eplugins/contact/e_url.php`
+- `eplugins/contact/plugin.xml` (version `1.0.1`, `installRequired="false"`)
+
+All four are blob-identical to upstream. No directory literal needed mapping: the files reach other code through
+`e_HANDLER`, `e_HTTP`, `{e_BASE}` and `__DIR__`. No markers.
+
+### Dependencies (checked, not changed)
+
+| Used by contact | Path in Lite | Exists | Identical to upstream |
+|---|---|---|---|
+| core template `contact` (`layout`, `info`, `form`, `menu`, `email`) | `ecore/templates/contact_template.php` | yes | yes |
+| shortcode batch (`recipientQuery()`, `withImagecode()`, `wrapper()`) | `ecore/shortcodes/batch/contact_shortcodes.php` | yes | yes |
+| language file (`e107::lan('core','contact')`, `LAN_CONTACT_*`) | `elanguages/English/lan_contact.php` | yes | yes |
+| `secure_image::FORM_CONTACT`, `invalidCode()` | `ehandlers/secure_img_handler.php` | yes | yes |
+| `e_session::modeUsesToken()`, `check()`, `checkFormToken()` | `ehandlers/session_handler.php` | yes | yes |
+| `sendemail()` (copy to the sender) | `ehandlers/mail.php` | yes | yes |
+| `e107::coreTemplatePath()`, `canonical()`, `route()`, `redirect()`, `getEmail()` | `ehandlers/e107_class.php` | yes | marked file, differs only as described in section 2 |
+| constant `SITECONTACTINFO` (pref `sitecontactinfo`) | `class2.php:697` | yes | yes (file differs by the two mapped defaults only) |
+| prefs `contact_visibility`, `sitecontacts`, `contact_filter`, `contact_emailcopy`, `contact_info` | `ecore/xml/default_install.xml:51–55`, `:299` | yes | the same entries as upstream (`:50–54`, `:298`) |
+| DB tables | none of its own; the recipient is read from `user` through `contact_shortcodes::recipientQuery()` | — | — |
+
+No theme in Lite or upstream ships its own `contact_template.php`. Nothing missing, nothing different: no STOP.
+
+### Install and routing (read in code)
+
+1. **`ecore/xml/default_install.xml`:** Lite has both upstream entries — `'contact' => '1.0'` in `plug_installed`
+   (`:255`, upstream `:254`) and the sitelink "Contact Us" → `contact.php` with `link_sefurl` `index`, `link_owner`
+   `contact` (`:864–877`, upstream one line earlier). No STOP.
+2. **Existing Lite site:** `contact.php` is a root script; it needs only the core files in the table, so it works
+   without any plugin install step (`installRequired="false"`). For the SEF address `/contact`:
+   `e_url::matchesFor()` (`ehandlers/application.php:242`) and `e107::url()` (`ehandlers/e107_class.php:4974`) both
+   require a non-empty `e_url_list['contact']` pref, and `e107::getUrlConfig()` reads only the plugins in that list.
+   `e_plugin::buildAddonPrefLists()` (`ehandlers/plugin_class.php:1246`) writes `e_url_list/<plugin>` for every
+   installed plugin that has an `e_url.php`; it runs from Database » Scan plugin directories (`eadmin/db.php:2241`).
+   So: run the scan once, then check that `contact` is switched on under URL Configuration (`eadmin/eurl.php`,
+   `urlstatus`), with mod_rewrite active (`e_MOD_REWRITE`). Assumption, not read to the end: the scan first adds the
+   new folder to the `plugin` table as installed (`plugin_class.php:1857`, `installRequired` false → installed).
+   The simple e_url routes are read from the pref on every request; nothing in that path uses the URL profile
+   cache, so Profiles » Update is not needed (assumption: no other cache holds the list).
+   Until the plugin is registered, `e107::canonical('contact')` gets `false` from `e107::url()` and adds no canonical
+   link; the page itself still works.
+3. **Nothing to show:** `contact_front::init()` (`contact.php:35–38`) calls `e107::redirect()` (home) when the form
+   is not offered, no sign-up notice applies and there are no contact details.
+4. **Links to the contact page in Lite:** the sitelink in `ecore/xml/default_install.xml:866` and two in
+   `ethemes/bootstrap5/install/install.xml:87`, `:151` (`contact.php`). They pointed to a missing file until now and
+   are valid with this commit. No template or menu in Lite links to a contact page that is still missing.
+
+### STOPs
+
+None.
+
+### Markers
+
+| Marker | before (php/js/css) | before (xml) | after (php/js/css) | after (xml) |
+|---|---|---|---|---|
+| `LITE MODIFICATION` | 47 | 1 | 47 | 1 |
+| `LITE FEATURE` | 3 | 0 | 3 | 0 |
+| `LITE-SKIP` | 86 | 0 | 86 | 0 |
+
+### Checks
+
+`php -l` clean on the three PHP files. Commits of this task touch only `contact.php`, `eplugins/contact/` and this
+report. `git status` clean, no `.rej` / `.orig`. Pushed; no merge, no PR, nothing to `main`.
