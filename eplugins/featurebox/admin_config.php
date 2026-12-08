@@ -276,6 +276,8 @@ class fb_cat_form_ui extends e_admin_form_ui
 
 class fb_main_ui extends e_admin_ui
 {
+	use \e107\Admin\CustomFieldsForm;
+
 	protected $pluginTitle		= 'Feature Box';
 	protected $pluginName		= 'featurebox';
 	protected $eventName 	= "featurebox";
@@ -328,6 +330,13 @@ class fb_main_ui extends e_admin_ui
 	
 
 	
+	public function __construct($request, $response, $params = array())
+	{
+		parent::__construct($request, $response, $params);
+
+		$this->useCustomFields(e107::getCustomFields(), e107::getJs(), e107::getAjax());
+	}
+
 	function init()
 	{
 		$categories = array();
@@ -359,20 +368,17 @@ class fb_main_ui extends e_admin_ui
 		$this->categories = $categories;
 		$this->firstCategory = (int) key($categories);
 		$request = $this->getRequest();
-		$action = $request->canonicalizeAction($this->getAction());
+		$reload = 'category-change';
 
-		if($action === $request->canonicalizeAction('create'))
+		if($request->canonicalizeAction($this->getAction()) === $request->canonicalizeAction('create'))
 		{
 			$this->fields['fb_category']['writeParms'] = array(
 				'optArray' => $categories,
-				'ajax'     => array('src' => e_SELF.'?mode=main&action=category-change', 'target' => e107::getCustomFields()->getTabId()),
+				'ajax'     => $this->customFieldsReload('main', $reload),
 			);
 		}
 
-		if(e_AJAX_REQUEST && isset($_POST['fb_category']) && $action === $request->canonicalizeAction('category-change'))
-		{
-			$this->sendCustomFieldsTab((int) $_POST['fb_category']);
-		}
+		$this->answerCustomFieldsReload($reload, 'fb_category', 'fb_fields', $this->categoryFields);
 	}
 
 	public function CreateObserver()
@@ -440,44 +446,12 @@ class fb_main_ui extends e_admin_ui
 	}
 
 	/**
-	 * Put the custom fields of a category on the form, on their own tab, which is hidden when the category defines none.
-	 *
 	 * @param int $category
 	 * @return void
 	 */
 	private function initCustomFields($category)
 	{
-		$fields = e107::getCustomFields()->loadConfig(varset($this->categoryFields[$category]));
-
-		if(empty($fields->getConfig()))
-		{
-			e107::css('inline', '.nav-tabs li a[href="#'.$fields->getTabId().'"] { display: none; }');
-		}
-
-		$fields->setAdminUIConfig('fb_fields', $this);
-	}
-
-	/**
-	 * Answer the create form's category dropdown with the custom fields of the category chosen, and end the request.
-	 *
-	 * @param int $category
-	 * @return void
-	 */
-	private function sendCustomFieldsTab($category)
-	{
-		$this->initCustomFields($category);
-
-		$fields = e107::getCustomFields();
-		$tab = '#'.$fields->getTabId();
-		$text = (string) $this->getUI()->renderCreateFieldset('create', array('tabs' => $this->getTabs(), 'legend' => '', 'fields' => $this->getFields()), $this->getModel(), $fields->getTabId());
-
-		$ajax = e107::getAjax();
-		$ajax->response(array(
-			$ajax->commandInvoke('a[href="'.$tab.'"]', empty($fields->getConfig()) ? 'fadeOut' : 'fadeInAdminTab'),
-			$ajax->commandInvoke('a[href="'.$tab.'"]', 'html', array($fields->getTabLabel())),
-			$ajax->commandInvoke($tab, 'html', array($text)),
-		));
-		exit;
+		$this->showCustomFields('fb_fields', varset($this->categoryFields[$category]));
 	}
 
 	/**
@@ -555,56 +529,9 @@ class fb_main_ui extends e_admin_ui
 	 */
 	private function mayHoldLinks($category, array $values, $from, array $stored, $item = null)
 	{
-		$before = array_intersect_key($stored, $this->urlFields($from));
-		$fields = $this->fields;
-		$names = array();
-		$new = array();
-		$old = array();
+		$leaving = varset($this->categoryFields[$from]);
 
-		foreach($this->urlFields($category) as $key => $title)
-		{
-			$name = 'fb_fields__'.$key;
-			$names[] = $name;
-
-			if($item !== null)
-			{
-				$this->fields[$name]['title'] = $title.' ('.$item.')';
-			}
-
-			if(isset($values[$key]))
-			{
-				$new[$name] = $values[$key];
-			}
-
-			if(isset($before[$key]))
-			{
-				$old[$name] = $before[$key];
-			}
-		}
-
-		$allowed = $this->maySaveLinkAddresses($names, $new, $old);
-		$this->fields = $fields;
-
-		return $allowed;
-	}
-
-	/**
-	 * @param int $category
-	 * @return string[] key => title of each of the category's url fields
-	 */
-	private function urlFields($category)
-	{
-		$titles = array();
-
-		foreach(e107::getCustomFields()->loadConfig(varset($this->categoryFields[$category]))->getConfig() as $key => $field)
-		{
-			if(varset($field['type']) === 'url')
-			{
-				$titles[$key] = varset($field['title'], $key);
-			}
-		}
-
-		return $titles;
+		return $this->mayHoldCustomFieldLinks('fb_fields', $values, varset($this->categoryFields[$category]), $leaving, array_intersect_key($stored, $this->customUrlFields($leaving)), $item);
 	}
 
 	/**
