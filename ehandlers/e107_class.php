@@ -221,6 +221,7 @@ class e107
 		'e107Email'                      => '{e_HANDLER}mail.php',
 		'e107_event'                     => '{e_HANDLER}event_class.php',
 		'e107_db_debug'                  => '{e_HANDLER}db_debug_class.php',
+		'e107_debug'                     => '{e_HANDLER}debug_handler.php',
 		'e107_traffic'                   => '{e_HANDLER}traffic_class.php',
 		'e107_user_extended'             => '{e_HANDLER}user_extended_class.php',
 		'e107plugin'                     => '{e_HANDLER}plugin_class.php',
@@ -823,8 +824,9 @@ class e107
 		}
 
 		// Written at runtime rather than shipped, so it reaches the sites that
-		// already exist and an upgrade cannot overwrite an edited copy.
-		if(isset($this->e107_dirs['MEDIA_BASE_DIRECTORY']))
+		// already exist and an upgrade cannot overwrite an edited copy; only
+		// where e107.htaccess is read, which proves the override the rule needs.
+		if(isset($this->e107_dirs['MEDIA_BASE_DIRECTORY']) && defined('e_MOD_REWRITE') && e_MOD_REWRITE)
 		{
 			$file->blockScriptExecution(e_ROOT . $this->e107_dirs['MEDIA_BASE_DIRECTORY']);
 		}
@@ -6039,7 +6041,7 @@ class e107
 	 * @param boolean $no_cbrace encode curly brackets as well as the rest
 	 * @return string
 	 */
-	private static function encodeRequestUrl($url, $no_cbrace = true)
+	public static function encodeRequestUrl($url, $no_cbrace = true)
 	{
 		$encode = array("'" => '%27', '"' => '%22', '<' => '%3C', '>' => '%3E');
 

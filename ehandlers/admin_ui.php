@@ -1040,6 +1040,8 @@ class e_admin_dispatcher
 	 * Optional - generic entry point access restriction (via getperms()) 
 	 * Value of this for plugins would be always 'P'.
 	 * When an array is detected, route mode/action = admin perms is used. (similar to $access)
+	 * A route named with null answers to whoever the page and its mode admit; a non-empty array that does not
+	 * name a route leaves that route to main administrators.
 	 * More detailed access control is granted with $access and $modes[MODE]['perm'] or  $modes[MODE]['userclass'] settings
 	 *
 	 * @var string|array
@@ -1217,8 +1219,22 @@ class e_admin_dispatcher
 
 
 
-		if(!$this->hasRouteAccess($route))
+		$allowed = $this->hasRouteAccess($route);
+
+		if(!$allowed && $this->isUnnamedRouteWithNoPage($route))
 		{
+			$request->setAction($request->getDefaultAction());
+			$route = $currentMode.'/'.$request->getAction();
+			$allowed = $this->hasRouteAccess($route);
+		}
+
+		if(!$allowed)
+		{
+			if($this->isUnnamedActionRoute($route) && $this->hasRouteClassAccess($route))
+			{
+				trigger_error('<b>'.get_class($this).'::$perm does not name the route '.$route.'.</b> A non-empty $perm map leaves every route it does not name to main administrators: name the route with the admin perm code it needs, or with null to leave it to the page and mode checks.', E_USER_DEPRECATED); // NO LAN
+			}
+
 			$request->setAction('e403');
 			e107::getMessage()->addError(LAN_NO_PERMISSIONS)
 				->addDebug('Route access restriction triggered:'.$route);
@@ -1226,6 +1242,28 @@ class e_admin_dispatcher
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether a non-empty $perm map leaves out the requested route and its mode's controller has no page for the action, so that the request's default action can be served in its place, as {@see e_admin_controller::_preDispatch()} would, before any controller code reads the action.
+	 *
+	 * @param string $route
+	 * @return bool
+	 */
+	private function isUnnamedRouteWithNoPage($route)
+	{
+		if(!$this->isUnnamedActionRoute($route))
+		{
+			return false;
+		}
+
+		$request = $this->getRequest();
+		$mode = $request->getModeName();
+		$class = isset($this->modes[$mode]['controller']) ? $this->modes[$mode]['controller'] : null;
+		list(, $action) = explode('/', $this->canonicalizeRoute($route), 2);
+
+		return is_string($class) && class_exists($class) && is_subclass_of($class, 'e_admin_controller')
+			&& !e_admin_controller::classHasActionPage($class, $action, $request);
 	}
 
 	/**
@@ -1269,8 +1307,33 @@ class e_admin_dispatcher
 		    return true;
 		}
 
+		$route = $this->canonicalizeRoute($route);
+
+		if(!$this->hasRouteClassAccess($route))
+		{
+			return false;
+		}
+
+		$perm = $this->routePermCode($route);
+
+		if($perm !== null && !$this->checkAdminPermCode($perm))
+		{
+			e107::getMessage()->addDebug('Admin Permissions Failed.' .$perm.' ('.$route.')');
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether the administrator's classes admit a route under $access.
+	 *
+	 * @param string $route
+	 * @return bool
+	 */
+	private function hasRouteClassAccess($route)
+	{
 		$access = $this->canonicalizeKeys($this->access, array($this, 'canonicalizeRoute'));
-		$perm = is_array($this->perm) ? $this->canonicalizeKeys($this->perm, array($this, 'canonicalizeRoute')) : $this->perm;
 		$route = $this->canonicalizeRoute($route);
 
 		if(isset($access[$route]) && !e107::getUser()->checkClass($access[$route], false))
@@ -1279,13 +1342,59 @@ class e_admin_dispatcher
 			return false;
 		}
 
-		if(is_array($perm) && isset($perm[$route]) && !$this->checkAdminPermCode($perm[$route]))
+		return true;
+	}
+
+	/**
+	 * The admin perm code a canonical route answers to in a non-empty $perm map, '0' for an action route the map does not name, or null for none.
+	 *
+	 * @param string $route
+	 * @return string|null
+	 */
+	private function routePermCode($route)
+	{
+		$perm = $this->routeMap();
+
+		if(isset($perm[$route]))
 		{
-			e107::getMessage()->addDebug('Admin Permissions Failed.' .$perm[$route]);
-			return false;
+			return $perm[$route];
 		}
 
-		return true;
+		return $this->isUnnamedActionRoute($route) ? '0' : null;
+	}
+
+	/**
+	 * Whether a non-empty $perm map leaves out a route that names an action.
+	 *
+	 * @param string $route
+	 * @return bool
+	 */
+	private function isUnnamedActionRoute($route)
+	{
+		$route = $this->canonicalizeRoute($route);
+		$slash = strpos($route, '/');
+
+		return $slash !== false && $slash !== strlen($route) - 1 && $this->mapsRoutes() && !array_key_exists($route, $this->routeMap());
+	}
+
+	/**
+	 * $perm keyed by canonical route when it is a non-empty route map, else an empty array.
+	 *
+	 * @return array
+	 */
+	private function routeMap()
+	{
+		return $this->mapsRoutes() ? $this->canonicalizeKeys($this->perm, array($this, 'canonicalizeRoute')) : array();
+	}
+
+	/**
+	 * Whether $perm is a non-empty route map rather than one code for the whole page.
+	 *
+	 * @return bool
+	 */
+	private function mapsRoutes()
+	{
+		return is_array($this->perm) && !empty($this->perm);
 	}
 
 	/**
@@ -1384,21 +1493,31 @@ class e_admin_dispatcher
 	}
 
 	/**
-	 * Search through access for an approved route.
-	 * Returns false if no approved route found.
+	 * The first $access route the administrator's classes allow, else, on a page whose $perm maps its routes and for a request that names neither a mode nor an action, the first admin menu route they may open, else false.
 	 *
 	 * @return string|bool
 	 */
 	private function getApprovedAccessRoute()
 	{
-		if(empty($this->access))
+		foreach((array) $this->access as $route=>$uclass)
+		{
+			if(check_class($uclass))
+			{
+				return $route;
+			}
+		}
+
+		$request = $this->getRequest();
+
+		if(!$this->mapsRoutes() || $request->getQuery('mode', '') !== '' || $request->getQuery('action', '') !== '')
 		{
 			return false;
 		}
 
-		foreach($this->access as $route=>$uclass)
+		foreach((array) $this->adminMenu as $route => $item)
 		{
-			if(check_class($uclass))
+			if(strpos($route, '/') !== false && empty($item['divider']) && empty($item['url']) && empty($item['uri'])
+				&& $this->opensMenuItem($route, $item))
 			{
 				return $route;
 			}
@@ -1924,12 +2043,7 @@ class e_admin_dispatcher
 			// Check top-level item permissions
 			$val = isset($adminMenu[$key]) ? $adminMenu[$key] : [];
 
-			// Handle single-segment keys (e.g., 'treatment') by using the key as the mode
-			$mode = strpos($key, '/') !== false ? explode('/', trim($key, '/'), 2)[0] : $key;
-
-			// Default to true for hasPerms if perm is unset or empty
-			$hasPerms = isset($val['perm']) && $val['perm'] !== '' ? $this->hasPerms($val['perm']) : true;
-			if(!$hasPerms || !$this->hasModeAccess($mode) || !$this->hasRouteAccess($key))
+			if(!$this->opensMenuItem($key, $val))
 			{
 				unset($var[$key]);
 				continue;
@@ -1949,10 +2063,7 @@ class e_admin_dispatcher
 					//	fwrite(STDOUT, "B. restrictMenuAccess: removing subKey=$subKey, parent=$parentKey, group=" . ($subVal['group'] ?? 'none') . ", perm=" . ($subVal['perm'] ?? 'none') . ", hasPerms=" . var_export(isset($subVal['perm']) && $subVal['perm'] !== '' ? $this->hasPerms($subVal['perm']) : true, true) . ", hasModeAccess=" . var_export($this->hasModeAccess($subMode ?? $subKey), true) . ", hasRouteAccess=" . var_export($this->hasRouteAccess($subKey), true) . ", parentRouteAccess=" . var_export($this->hasRouteAccess($parentKey), true) . "\n");
 						continue;
 					}
-					$subMode = strpos($subKey, '/') !== false ? explode('/', trim($subKey, '/'), 2)[0] : $subKey;
-					// Default to true for hasPerms if perm is unset or empty
-					$hasPerms = isset($subVal['perm']) && $subVal['perm'] !== '' ? $this->hasPerms($subVal['perm']) : true;
-					if($hasPerms && $this->hasModeAccess($subMode) && $this->hasRouteAccess($subKey) && $this->hasRouteAccess($parentKey))
+					if($this->opensMenuItem($subKey, $subVal) && $this->hasRouteAccess($parentKey))
 					{
 						$hasValidSubItems = true;
 					}
@@ -1971,6 +2082,36 @@ class e_admin_dispatcher
 		}
 
 		return $var;
+	}
+
+	/**
+	 * Whether the administrator may open an admin menu item: its perm marker, its mode and its route all admit them. A link item may lead to another page, which checks the request it receives, so one whose key the $perm map does not name answers to $access alone.
+	 *
+	 * @param string $key menu key, a route or a single-segment group key
+	 * @param array $item the item's declaration in the admin menu
+	 * @return bool
+	 */
+	private function opensMenuItem($key, $item)
+	{
+		$mode = strpos($key, '/') !== false ? explode('/', trim($key, '/'), 2)[0] : $key;
+		$hasPerms = isset($item['perm']) && $item['perm'] !== '' ? $this->hasPerms($item['perm']) : true;
+
+		if(!$hasPerms || !$this->hasModeAccess($mode))
+		{
+			return false;
+		}
+
+		if(!empty($item['divider']))
+		{
+			return true;
+		}
+
+		if((!empty($item['url']) || !empty($item['uri'])) && $this->isUnnamedActionRoute($key))
+		{
+			return $this->hasRouteClassAccess($key);
+		}
+
+		return $this->hasRouteAccess($key);
 	}
 
 	/**
@@ -2632,22 +2773,60 @@ class e_admin_controller
 	 */
 	private function endsInTheAjaxInfix($action)
 	{
-		$request = $this->getRequest();
-		$ajaxSuffix = $request->canonicalizeAction($this->toMethodName('', 'page', true));
-		$page = $request->canonicalizeAction($this->toMethodName($action, 'page', false));
-
-		return (string) substr($page, -strlen($ajaxSuffix)) === $ajaxSuffix;
+		return self::endsInAjaxSuffix($this->getRequest(), $this->toMethodName($action, 'page', false), $this->toMethodName('', 'page', true));
 	}
 
 	/**
-	 * Whether a method named from the request is an action method: one the admin UI does not declare, or declares under the capitalised name {@see e_admin_request::camelize()} gives an action.
+	 * Whether a page name ends in the ajax page suffix, compared in the request's canonical action form.
+	 *
+	 * @param e_admin_request $request
+	 * @param string $page
+	 * @param string $ajaxSuffix
+	 * @return bool
+	 */
+	private static function endsInAjaxSuffix($request, $page, $ajaxSuffix)
+	{
+		$ajaxSuffix = $request->canonicalizeAction($ajaxSuffix);
+
+		return (string) substr($request->canonicalizeAction($page), -strlen($ajaxSuffix)) === $ajaxSuffix;
+	}
+
+	/**
+	 * Whether a method named from the request is an action method of this controller.
 	 *
 	 * @param string $method
 	 * @return bool
 	 */
 	private function isActionMethod($method)
 	{
-		if(!method_exists($this, $method))
+		return self::isActionMethodOf($this, $method);
+	}
+
+	/**
+	 * Whether a controller class has a page of its own for an action, plain or ajax, under the page names {@see toMethodName()} gives by default.
+	 *
+	 * @internal for {@see e_admin_dispatcher::checkAccess()}, which asks before the controller exists
+	 * @param string $class
+	 * @param string $action
+	 * @param e_admin_request $request
+	 * @return bool
+	 */
+	public static function classHasActionPage($class, $action, $request)
+	{
+		return !self::endsInAjaxSuffix($request, $action.'Page', 'AjaxPage')
+			&& (self::isActionMethodOf($class, $action.'Page') || self::isActionMethodOf($class, $action.'AjaxPage'));
+	}
+
+	/**
+	 * Whether a method named from the request is an action method: one the admin UI does not declare, or declares under the capitalised name {@see e_admin_request::camelize()} gives an action.
+	 *
+	 * @param string|e_admin_controller $controller class name or instance
+	 * @param string $method
+	 * @return bool
+	 */
+	private static function isActionMethodOf($controller, $method)
+	{
+		if(!method_exists($controller, $method))
 		{
 			return false;
 		}
@@ -4198,6 +4377,17 @@ class e_admin_controller_ui extends e_admin_controller
 
 
 	/**
+	 * Whether this administrator may write the named field from the list, inline or by a field batch; by default, whoever holds the mode's edit route.
+	 *
+	 * @param string $field
+	 * @return bool
+	 */
+	public function hasListWriteAccess($field)
+	{
+		return $this->hasModeRouteAccess('edit');
+	}
+
+	/**
 	 * Whether a posted batch trigger carries its target field in its second segment, as
 	 * {@see e_admin_controller_ui::_handleListBatch()} dispatches it.
 	 *
@@ -4207,6 +4397,17 @@ class e_admin_controller_ui extends e_admin_controller
 	protected function isTypedBatchTrigger($type)
 	{
 		return in_array($type, $this->typedBatchCommands(), true);
+	}
+
+	/**
+	 * The field a posted batch trigger writes, for a command in its declared spelling: its second segment for a typed command, and the command itself for any other.
+	 *
+	 * @param array $trigger segments of the posted batch trigger; a command in any other spelling comes back as itself
+	 * @return string
+	 */
+	protected function batchTriggerField(array $trigger)
+	{
+		return $this->isTypedBatchTrigger($trigger[0]) ? varset($trigger[1], '') : $trigger[0];
 	}
 
 	/**
@@ -4258,36 +4459,37 @@ class e_admin_controller_ui extends e_admin_controller
 	}
 
 	/**
-	 * The route a batch command writes through: delete for a delete, create for a copy, none for the export and the commands that write other tables, and edit for a field write or any other handler.
+	 * Whether this administrator may run a posted batch: a delete answers to the delete route, a copy to the create route, a field batch to {@see e_admin_controller_ui::hasListWriteAccess()} for its field, any other handler to the edit route, and the export and the commands that write other tables to none.
 	 *
-	 * @param string $command leading segment of the posted batch trigger, in its declared spelling
+	 * @param array $trigger segments of the posted batch trigger, the command in its declared spelling
 	 * @param string $actionName
-	 * @return string|null
+	 * @return bool
 	 */
-	private function batchRoute($command, $actionName)
+	private function hasBatchAccess(array $trigger, $actionName)
 	{
+		$command = $trigger[0];
+
 		if($command === 'delete')
 		{
-			return 'delete';
+			return $this->hasModeRouteAccess('delete');
 		}
 
 		if($command === 'copy')
 		{
-			return 'create';
+			return $this->hasModeRouteAccess('create');
 		}
 
 		if($command === 'export' || $command === 'url' || $command === 'featurebox')
 		{
-			return null;
+			return true;
 		}
 
-		if($this->isTypedBatchTrigger($command) || $this->getFieldAttr($command, 'batch', false)
-			|| $this->batchHandler($command, $actionName) !== null)
+		if($this->isTypedBatchTrigger($command) || $this->getFieldAttr($command, 'batch', false))
 		{
-			return 'edit';
+			return $this->hasListWriteAccess($this->batchTriggerField($trigger));
 		}
 
-		return null;
+		return $this->batchHandler($command, $actionName) === null || $this->hasModeRouteAccess('edit');
 	}
 
 	/**
@@ -4402,6 +4604,41 @@ class e_admin_controller_ui extends e_admin_controller
 	}
 
 	/**
+	 * The segments of a posted batch trigger as {@see e_admin_controller_ui::_handleListBatch()} dispatches them, so a guard judges what the batch writes.
+	 *
+	 * @param string $batch_trigger
+	 * @return string[] the command in its declared spelling, then the field and value segments as the dispatcher reads them
+	 */
+	protected function batchTriggerSegments($batch_trigger)
+	{
+		$trigger = e107::getParser()->toDB(explode('__', (string) $batch_trigger));
+		$trigger[0] = $this->batchCommand($trigger[0]);
+
+		return $trigger;
+	}
+
+	/**
+	 * The posted ids a batch or confirmed delete acts on; an id with any character outside word characters, '-', ':' and '.' is dropped, never rewritten into another id.
+	 *
+	 * @param array $ids
+	 * @return string[]
+	 */
+	protected function wellFormedIds(array $ids)
+	{
+		$wellFormed = array();
+
+		foreach($ids as $id)
+		{
+			if((is_string($id) || is_int($id)) && preg_match('/\A[\w\-:.]+\z/', (string) $id))
+			{
+				$wellFormed[] = (string) $id;
+			}
+		}
+
+		return $wellFormed;
+	}
+
+	/**
 	 * Handle posted batch options routine
 	 * @param string $batch_trigger
 	 * @return e_admin_controller_ui
@@ -4411,20 +4648,11 @@ class e_admin_controller_ui extends e_admin_controller
 		$tp = e107::getParser();
 		//$multi_name = vartrue($this->fields['checkboxes']['toggle'], 'multiselect');
 		$multi_name = $this->getFieldAttr('checkboxes', 'toggle', 'multiselect');
-		$selected = array_values($this->getPosted($multi_name, array()));
-		$trigger = $tp->toDB(explode('__', $batch_trigger));
-		$trigger[0] = $this->batchCommand($trigger[0]);
-
-		if(!empty($selected))
-		{
-			foreach ($selected as $i => $_sel) 
-			{
-				$selected[$i] = preg_replace('/[^\w\-:.]/', '', $_sel);
-			}
-		}
+		$selected = array_values((array) $this->getPosted($multi_name, array()));
+		$trigger = $this->batchTriggerSegments($batch_trigger);
 
 		$posted = count($selected);
-		$selected = array_values(array_filter($selected, array($this->getTreeModel(), 'hasNode')));
+		$selected = array_values(array_filter($this->wellFormedIds($selected), array($this->getTreeModel(), 'hasNode')));
 
 		if(count($selected) < $posted)
 		{
@@ -4467,9 +4695,7 @@ class e_admin_controller_ui extends e_admin_controller
 			return $this;
 		}
 
-		$route = $this->batchRoute($trigger[0], $actionName);
-
-		if(!$this->batchOffered($trigger[0]) || ($route !== null && !$this->hasModeRouteAccess($route)))
+		if(!$this->batchOffered($trigger[0]) || !$this->hasBatchAccess($trigger, $actionName))
 		{
 			e107::getMessage()->addError(LAN_NO_PERMISSIONS);
 
@@ -4777,11 +5003,12 @@ class e_admin_controller_ui extends e_admin_controller
 				$method = 'handle'.$this->getRequest()->getActionName().$this->getRequest()->camelize($filter[0]).'Filter';
 				$args = array_slice($filter, 1);
 
-				e107::getMessage()->addDebug('Searching for custom filter method: ' .$method. '(' .implode(', ', $args). ')');
+				$call = $tp->attributeValue($method . '(' . implode(', ', $args) . ')');
+				e107::getMessage()->addDebug('Searching for custom filter method: ' . $call);
 
 				if (method_exists($this, $method)) // method handling
 				{
-					e107::getMessage()->addDebug('Executing filter callback <strong>' . get_class($this) . '::' . $method . '(' . implode(', ', $args) . ')</strong>');
+					e107::getMessage()->addDebug('Executing filter callback <strong>' . get_class($this) . '::' . $call . '</strong>');
 
 					return call_user_func_array([$this, $method], $args);
 				}
@@ -5919,10 +6146,14 @@ class e_admin_controller_ui extends e_admin_controller
 		$adminTriggerName = 'admin_ui_'.$name;
 
 
-		e107::getMessage()->addDebug('Event triggers fired (<b>' .$triggerName. '</b>, <b>' . $adminTriggerName."</b>) 
-		<a class='e-expandit' href='#view-event-data-".$name."'>Toggle data</a>
-		<div id='view-event-data-".$name."' class='e-hideme'>" . 	print_a($eventData, true). '</div>'
-		);
+		$fired = 'Event triggers fired (<b>' .$triggerName. '</b>, <b>' . $adminTriggerName.'</b>)';
+
+		if(e107::getUser()->isMainAdmin())
+		{
+			$fired .= " \n\t\t<a class='e-expandit' href='#view-event-data-".$name."'>Toggle data</a>\n\t\t<div id='view-event-data-".$name."' class='e-hideme'>".print_a($eventData, true).'</div>';
+		}
+
+		e107::getMessage()->addDebug($fired);
 
 		if($halt = e107::getEvent()->trigger($adminTriggerName, $eventData))
 		{
@@ -6016,7 +6247,7 @@ class e_admin_controller_ui extends e_admin_controller
 
 		if(E107_DEBUG_LEVEL == E107_DBG_SQLQUERIES)
 		{
-			e107::getMessage()->addDebug('searchQuery: <b>' . $searchQuery . '</b>');
+			e107::getMessage()->addDebug('searchQuery: <b>' . $tp->attributeValue($searchQuery) . '</b>');
 		}
 
 		if($searchFilter && is_array($searchFilter))
@@ -6060,7 +6291,7 @@ class e_admin_controller_ui extends e_admin_controller
 							{
 								if(E107_DEBUG_LEVEL == E107_DBG_SQLQUERIES)
 								{
-									e107::getMessage()->addDebug("[$dateSearchType] Between now and " . date(DATE_RFC822, $filterValue));
+									e107::getMessage()->addDebug('[' . $tp->attributeValue($dateSearchType) . '] Between now and ' . date(DATE_RFC822, $filterValue));
 								}
 
 								$searchQry[] = $fields[$filterField]['__tableField'] . ' > ' . time();
@@ -6080,7 +6311,7 @@ class e_admin_controller_ui extends e_admin_controller
 
 								if(E107_DEBUG_LEVEL == E107_DBG_SQLQUERIES)
 								{
-									e107::getMessage()->addDebug("[$dateSearchType] Between " . date(DATE_RFC822, $filterValue) . " and " . date(DATE_RFC822, $end));
+									e107::getMessage()->addDebug('[' . $tp->attributeValue($dateSearchType) . '] Between ' . date(DATE_RFC822, $filterValue) . ' and ' . date(DATE_RFC822, $end));
 								}
 
 								$searchQry[] = $fields[$filterField]['__tableField'] . ' > ' . (int) $filterValue;
@@ -6162,11 +6393,12 @@ class e_admin_controller_ui extends e_admin_controller
 
 				$args                = array($searchTerm);
 
-				e107::getMessage()->addDebug('Searching for custom search method: ' . $className . '::' . $customSearchMethod . '(' . implode(', ', $args) . ')');
+				$call = $tp->attributeValue($customSearchMethod . '(' . implode(', ', $args) . ')');
+				e107::getMessage()->addDebug('Searching for custom search method: ' . $className . '::' . $call);
 
 				if (method_exists($this, $customSearchMethod)) // callback handling
 				{
-					e107::getMessage()->addDebug('Executing custom search callback <strong>' . $className . '::' . $customSearchMethod . '(' . implode(', ', $args) . ')</strong>');
+					e107::getMessage()->addDebug('Executing custom search callback <strong>' . $className . '::' . $call . '</strong>');
 
 					$filter[] = call_user_func_array([$this, $customSearchMethod], $args);
 					continue;
@@ -6469,7 +6701,7 @@ class e_admin_controller_ui extends e_admin_controller
 		// Debug Filter Query.
 		if(E107_DEBUG_LEVEL == E107_DBG_SQLQUERIES)
 		{
-			e107::getMessage()->addDebug('QRY=' . str_replace('#', MPREFIX, $qry));
+			e107::getMessage()->addDebug('QRY=' . $tp->attributeValue(str_replace('#', MPREFIX, $qry)));
 		}
 		//	 echo $qry.'<br />';
 		// print_a($this->fields);
@@ -6838,11 +7070,7 @@ class e_admin_ui extends e_admin_controller_ui
 			else
 			{
 				// already confirmed, resurrect selected values
-				$selected = explode(',', $this->getPosted('delete_confirm_value'));
-				foreach ($selected as $i => $_sel) 
-				{
-					$selected[$i] = preg_replace('/[^\w\-:.]/', '', $_sel);
-				}
+				$selected = $this->wellFormedIds(explode(',', (string) $this->getPosted('delete_confirm_value')));
 			}
 		}
 
@@ -7714,7 +7942,7 @@ class e_admin_ui extends e_admin_controller_ui
 			$this->fields[$_name]['inline'] = true;
 		}
 
-		$mayWrite = $this->hasModeRouteAccess('edit');
+		$mayWrite = $this->hasListWriteAccess($_name);
 		$noedit = !empty($this->fields[$_name]['noedit']) || array_key_exists($_name, $this->pinnedColumns());
 
 		if(!$mayWrite || $noedit || !empty($this->fields[$_name]['nolist']) || empty($this->fields[$_name]['inline']) || empty($_token) || !password_verify(session_id(),$_token))
@@ -8289,7 +8517,7 @@ class e_admin_ui extends e_admin_controller_ui
 				{
 					$lang = key($val);
 					$value = $val[$lang];
-					$this->getConfig()->setData($key.'/'.$lang, str_replace("'", '&#39;', $value));
+					$this->getConfig()->setData($key.'/'.$lang, $this->getConfig()->sanitize($key, $value));
 				}
 
 			}
@@ -8731,6 +8959,7 @@ class e_admin_form_ui extends e_form
 
 		if($mode === 'read')
 		{
+			$curVal = $this->storedTextAsHtml($curVal);
 			$inlinePassWillDrawIt = empty($controller->getFieldAttr($treePrefixField, 'noedit')) && !empty($parm['editable']);
 
 			if($inlinePassWillDrawIt)
@@ -9011,7 +9240,11 @@ class e_admin_form_ui extends e_form
 		if(!$controller->getDispatcher()->hasRouteAccess($editRoute))
 		{
 			$fields['options']['readParms']['editClass'] = e_UC_NOBODY; // display the edit button.
-			foreach($fields as $k=>$v) // disable inline editing.
+		}
+
+		foreach($fields as $k=>$v)
+		{
+			if(!$controller->hasListWriteAccess($k))
 			{
 				$fields[$k]['inline'] = false;
 			}
@@ -9627,7 +9860,7 @@ class e_admin_form_ui extends e_form
 				$searchFieldOpts['searchfield__' .$key] = $val['title'];
 			}
 
-			if(empty($val[$type])) // ie. filter = false or batch = false.
+			if(empty($val[$type]) || ($type === 'batch' && !$obj->hasListWriteAccess($key)))
 			{
 				continue;
 			}
@@ -10052,9 +10285,11 @@ class e_admin_form_ui extends e_form
 			{
 				$text .= "\t".$this->optgroup_open($optdiz[$type].defset($val['title'], $val['title']), varset($disabled))."\n";
 
+				$optionParms = ($val['type'] === 'user') ? array('dataLabels' => true) : '';
+
 				foreach($option as $okey=>$oval)
 				{
-					$text .= $this->option($oval, $okey, $selected == $okey)."\n";
+					$text .= $this->option($oval, $okey, $selected == $okey, $optionParms)."\n";
 				}
 				$text .= "\t".$this->optgroup_close()."\n";
 			}

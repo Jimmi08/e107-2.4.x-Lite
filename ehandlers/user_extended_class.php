@@ -1309,7 +1309,7 @@ class e107_user_extended
 
 			case EUF_TEXT :  //textbox
 			case EUF_INTEGER :  //integer
-		 		$ret = "<input id='{$fid}' type='text' name='{$fname}' {$title} value='{$curval}' {$include} {$required} {$placeholder} />";
+		 		$ret = "<input id='{$fid}' type='text' name='{$fname}' {$title} value='".$tp->attributeValue($curval)."' {$include} {$required} {$placeholder} />";
 			
 		  		return $ret;
 		  	break;
@@ -1318,25 +1318,9 @@ class e107_user_extended
 			
 				$ret = '';
 			
-				foreach($choices as $choice)
+				foreach($this->radioChoices($choices) as $pair)
 				{
-					$choice = trim($choice);
-					$choice = html_entity_decode($choice);
-
-					if(strpos($choice,"|")!==FALSE)
-					{
-		            	list($val,$label) = explode("|",$choice);
-					}
-					elseif(strpos($choice," => ")!==FALSE) // new in v2.x
-					{
-		            	list($val,$label) = explode(" => ",$choice);
-					}
-					else
-					{
-		            	$val = $choice;
-						$label = $choice;
-					}
-					
+					list($val, $label) = $pair;
 					$label = deftrue($label, $label);
 					
 					if(deftrue('BOOTSTRAP'))
@@ -1346,7 +1330,7 @@ class e107_user_extended
 					else 
 					{
 						$chk = ($curval == $val)? " checked='checked' " : "";
-						$ret .= "<input id='{$fid}' {$include} type='radio' name='{$fname}' value='{$val}' {$chk} {$required} /> {$label}";	
+						$ret .= "<input id='{$fid}' {$include} type='radio' name='{$fname}' value='".$tp->attributeValue($val)."' {$chk} {$required} /> {$label}";	
 					}
 					
 				}
@@ -1426,6 +1410,11 @@ class e107_user_extended
 					$error = true;
 				}
 
+				if(!$this->isReadableDbField(array_slice($choices, 0, 4)))
+				{
+					$error = true;
+				}
+
 				if(!empty($error))
 				{
 					return "<span class='label label-danger'>Failed to load (misconfigured. See debug for more info.)</span>";
@@ -1472,11 +1461,14 @@ class e107_user_extended
 				break;
 
 			case EUF_TEXTAREA : //textarea
-					return "<textarea id='{$fid}' {$include} name='{$fname}'  {$required} {$title}>{$curval}</textarea>";
+					return "<textarea id='{$fid}' {$include} name='{$fname}'  {$required} {$title}>".$tp->attributeValue($curval)."</textarea>";
 					break;
 
 			case EUF_RICHTEXTAREA : // rich textarea (using WYSIWYG editor)
-					return e107::getForm()->bbarea($fname, $curval);
+					$frm = e107::getForm();
+					$richText = $frm->richTextValue($curval);
+
+					return $frm->bbarea($fname, ($richText === null) ? $tp->attributeValue($curval) : $richText);
 
 			case EUF_DATE : //date
 
@@ -1844,6 +1836,68 @@ class e107_user_extended
 
 
 	/**
+	 * @param string[] $identifiers a DB Table Field's table, then the columns it reads
+	 * @return bool false when the table is one core keeps credentials or logs in, or a column's name says it holds a password, salt, session, token or secret, or it is the address or name members sign in with
+	 */
+	private function isReadableDbField(array $identifiers)
+	{
+		$table = strtolower((string) array_shift($identifiers));
+		$readable = !in_array($table, array('core', 'tmp', 'session', 'user_session', 'online', 'generic', 'admin_log', 'audit_log', 'dblog', 'admin_history', 'mail_recipients', 'alt_auth'), true);
+
+		foreach($identifiers as $column)
+		{
+			$column = strtolower((string) $column);
+
+			if(preg_match('/passw|pwd|salt|sess|token|secret/', $column) || ($table === 'user' && in_array($column, array('user_email', 'user_loginname'), true)))
+			{
+				$readable = false;
+			}
+		}
+
+		if(!$readable)
+		{
+			e107::getDebug()->log("DB Field reads a table or column that holds credentials, so it is not loaded");
+		}
+
+		return $readable;
+	}
+
+
+	/**
+	 * A radio field's stored choices, each value with its entities converted back and each label as stored.
+	 *
+	 * @param string[] $choices the stored choices, one per element
+	 * @return array[] array(value, label) for each choice, in order
+	 */
+	private function radioChoices(array $choices)
+	{
+		$pairs = array();
+
+		foreach($choices as $choice)
+		{
+			$choice = str_replace(' =&gt; ', ' => ', trim($choice));
+
+			if(strpos($choice, '|') !== false)
+			{
+				list($val, $label) = explode('|', $choice);
+			}
+			elseif(strpos($choice, ' => ') !== false)
+			{
+				list($val, $label) = explode(' => ', $choice);
+			}
+			else
+			{
+				$val = $choice;
+				$label = $choice;
+			}
+
+			$pairs[] = array(html_entity_decode($val), $label);
+		}
+
+		return $pairs;
+	}
+
+	/**
 	 * Render Extended User Field Data in a read-only fashion.
 	 * @param $value
 	 * @param int|string $type field type number or field name.
@@ -1866,8 +1920,7 @@ class e107_user_extended
 
 				if(isset($fieldname))
 				{
-					$tmp = $this->getFieldAttribute($fieldname, 'values');
-					$choices = explode(',', $tmp);
+					$choices = explode(',', (string) varset($this->fieldAttributes[$fieldname]['values']));
 
 					if(empty($choices))
 					{
@@ -1875,23 +1928,9 @@ class e107_user_extended
 						return null;
 					}
 
-					foreach($choices as $choice)
+					foreach($this->radioChoices($choices) as $pair)
 					{
-						$choice = trim($choice);
-
-						if(strpos($choice,"|") !==false)
-						{
-			                list($val,$label) = explode("|",$choice);
-						}
-						elseif(strpos($choice," => ") !==false) // new in v2.x
-						{
-			                list($val, $label) = explode(" => ",$choice);
-						}
-						else
-						{
-			                $val = $choice;
-							$label = $choice;
-						}
+						list($val, $label) = $pair;
 
 						if($val == $value)
 						{
@@ -1919,7 +1958,7 @@ class e107_user_extended
 				if(!empty($value))
 				{
 					sort($value);
-					$ret = implode(', ', $value);
+					$ret = e107::getParser()->attributeValue(implode(', ', $value));
 				}
 
 				break;
@@ -1956,7 +1995,8 @@ class e107_user_extended
 				// them fail-closed and bind $value so it cannot break out of the WHERE clause.
 				if(preg_match('/^[A-Za-z0-9_]+$/D', (string) $tmp[0])
 					&& preg_match('/^[A-Za-z0-9_]+$/D', (string) $tmp[1])
-					&& preg_match('/^[A-Za-z0-9_]+$/D', (string) $tmp[2]))
+					&& preg_match('/^[A-Za-z0-9_]+$/D', (string) $tmp[2])
+					&& $this->isReadableDbField(array($tmp[0], $tmp[1], $tmp[2])))
 				{
 					$row = $sql_ue->createQueryBuilder()
 						->select($tmp[1], $tmp[2])->from($tmp[0])

@@ -311,9 +311,9 @@ class e_db_pdo implements e_db
 		{
 			$this->dbg->log($query);
 		}
-		if ($debug !== false || strpos($_SERVER['QUERY_STRING'], 'showsql') !== false)
+		if ($debug !== false || e107_debug::listsQueries())
 		{
-			$debugQry = is_array($query) ? print_a($query,true) : $query;
+			$debugQry = is_array($query) ? print_a($query,true) : htmlspecialchars((string) $query, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 			$queryinfo[] = "<b>{$qry_from}</b>: ".$debugQry;
 		}
 		if ($log_type != '')
@@ -446,12 +446,6 @@ class e_db_pdo implements e_db
 			if(is_object($this->dbg))
 			{
 				$buglink = is_null($rli) ? $this->mySQLaccess : $rli;
-
-				if(is_array($query))
-				{
-					$query['BIND'] = isset($query['BIND']) ? $query['BIND'] : null;
-					$query = "PREPARE: " . $query['PREPARE'] . "<br />BIND:" . print_a($query['BIND'], true); // ,true);
-				}
 
 				if(isset($ex) && is_object($ex))
 				{

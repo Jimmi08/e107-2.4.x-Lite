@@ -2026,6 +2026,14 @@ class e_form
 			return $opt;
 		}
 
+		$tp = $this->tp;
+		array_walk_recursive($opt, function (&$userName) use ($tp)
+		{
+			$userName = $tp->attributeValue($userName);
+		});
+
+		$options['dataLabels'] = true;
+
 		return $this->select($name,$opt,$val,$options, varset($options['default'],null));
 
 	}
@@ -2514,8 +2522,19 @@ class e_form
 				'name' => $name,
 				'rows' => $rows,
 				'cols' => $cols,
-			]) . $this->get_attributes($options, $name) . ">{$value}</textarea>" .
+			]) . $this->get_attributes($options, $name) . ">{$this->asTextareaContent($value)}</textarea>" .
 			($counter !== false ? $this->hidden('__' . $name . 'autoheight_opt', $counter) : '');
+	}
+
+	/**
+	 * Content for a text area, written so that it cannot end the box.
+	 *
+	 * @param string|int|float|bool|null|\Stringable $value text-area content; the browser decodes any character references in it
+	 * @return string $value as text, with the "<" of each "</textarea", in any letter case, written "&lt;"
+	 */
+	public function asTextareaContent($value)
+	{
+		return preg_replace('#</(?=textarea)#i', '&lt;/', (string) $value);
 	}
 
 	/**
@@ -2763,7 +2782,7 @@ class e_form
 		$snip['id'] = $this->_format_id(varset($options['id']), $name, $value, null);
 		unset($options['id']);
 
-		$snip['attributes'] = "name='".$name."' value='".$value."' ".$this->get_attributes($options, $name, $value);
+		$snip['attributes'] = "name='".$this->tp->attributeValue($name)."' value='".$this->tp->attributeValue($value)."' ".$this->get_attributes($options, $name, $value);
 
 		foreach($snip as $k=>$v)
 		{
@@ -3529,6 +3548,7 @@ class e_form
 	 *      'useValues'		=> (bool)   when true uses array values as the key.
 	 *      'optDisabled'	=> (array)  list of $option_array keys whose options should be disabled. eg. array('key_1', 'key_2');
 	 *                                  A 'disabled' key is not this: it lands on the select element itself and disables the whole control.
+	 *      'dataLabels'	=> (bool)   when true no label in $option_array is read as the name of a constant: for labels that are data, such as member names.
 	 * ]
 	 * @param bool|string   $defaultBlank [optional] set to TRUE if the first entry should be blank, or to a string to use it for the blank description.
 	 * @return string       HTML text for display
@@ -3809,7 +3829,7 @@ var_dump($select_options);*/
 	 * @param $option_title
 	 * @param $value
 	 * @param bool $selected
-	 * @param string $options (eg. disabled=1)
+	 * @param string|array $options (eg. disabled=1); 'dataLabels' as {@see e_form::select()} takes it
 	 * @return string
 	 */
 	public function option($option_title, $value, $selected = false, $options = '')
@@ -3824,12 +3844,13 @@ var_dump($select_options);*/
 			$value = '';
 		}
 
+		$dataLabel = !empty($options['dataLabels']);
 		$options = $this->format_options('option', '', $options);
 		$options['selected'] = $selected; //comes as separate argument just for convenience
 
 		$ltitle = is_string($option_title) ? strtolower($option_title) : $option_title;
 
-		$label = ($ltitle === 'true' || $ltitle === 'false') ? $option_title : $this->storedTextAsHtml(defset($option_title, $option_title));
+		$label = ($ltitle === 'true' || $ltitle === 'false') ? $option_title : $this->storedTextAsHtml($dataLabel ? $option_title : defset($option_title, $option_title));
 
 		return "<option" . $this->attributes(['value' => $value]) . $this->get_attributes($options) . '>'
 			. $label .
@@ -5109,18 +5130,18 @@ var_dump($select_options);*/
 	public function renderRelated($parm, $tags, $curVal, $template=null) //XXX TODO Cache!
 	{
 
-		if(empty($tags))
-		{
-			return;	
-		}
+		$tags = implode(',', array_filter(explode(',', str_replace(', ', ',', (string) $tags)), 'strlen'));
 
-		$tags = str_replace(', ',',', $tags); //BC Fix, all tags should be comma separated without spaces ie. one,two NOT one, two
+		if($tags === '')
+		{
+			return;
+		}
 
 		e107::setRegistry('core/form/related',$tags); // TODO Move to elsewhere so it works without rendering? e107::related() set and get by plugins?
 
 		if(!varset($parm['limit']))
 		{
-			$parm = array('limit' => 5);
+			$parm['limit'] = 5;
 		}
 
 		if(!varset($parm['types']))
@@ -5173,7 +5194,7 @@ var_dump($select_options);*/
 						'RELATED_URL'       => $tp->replaceConstants($val['url'],'full'),
 						'RELATED_TITLE'     => $val['title'],
 						'RELATED_IMAGE'     => $tp->toImage($val['image']),
-						'RELATED_SUMMARY'   => $tp->toHTML($val['summary'],true,'SUMMARY'),
+						'RELATED_SUMMARY'   => $tp->toHTML($val['summary'], true, $tp->shortcodeModifiersForAuthor('SUMMARY', varset($val['author_id'], 0))),
 						'RELATED_DATE'		=> varset($val['date']),	
 					);
 
@@ -6198,7 +6219,7 @@ var_dump($select_options);*/
 				{
 					$url = $this->tp->replaceConstants($value, 'full');
 				}
-				$name = basename($value);
+				$name = $this->tp->attributeValue(basename($value));
 				$value = '<a href="'.$this->listLinkHref($url).'" title="Direct link to '.$name.'" rel="external">'.$name.'</a>';
 			break;
 
@@ -6511,11 +6532,11 @@ var_dump($select_options);*/
 							'data-modal-caption' => "User #$id : " . html_entity_decode($ttl, ENT_QUOTES, 'UTF-8'),
 							'href'               => $link,
 							'title'              => LAN_EFORM_011
-						]) . '>' . $ttl . '</a>';
+						]) . '>' . $this->tp->attributeValue($ttl) . '</a>';
 				}
 				else
 				{
-					$value = $ttl;
+					$value = $this->tp->attributeValue($ttl);
 				}
 
 				// Inline Editing.
@@ -6542,7 +6563,7 @@ var_dump($select_options);*/
 							'data-value' => $id,
 							'data-url'   => e_SELF . "?mode=$mode&action=inline&id=$row_id&ajax_used=1",
 							'href'       => '#'
-						]) . ">" . $ttl . '</a>';
+						]) . ">" . $this->tp->attributeValue($ttl) . '</a>';
 				}
 
 			break;
@@ -8420,11 +8441,78 @@ var_dump($select_options);*/
 	 * @param e_front_model $model
 	 * @param string        $path the field's data path
 	 * @param array         $att  the field's declaration
-	 * @return mixed the field's value as its create or edit form shows it: a link address as posted or stored, byte for byte, any other value through {@see e_front_model::getIfPosted()}
+	 * @return mixed the field's value as its create or edit form shows it: a link address as posted or stored, byte for byte, an editor box as {@see e_form::bbareaValue()} gives it, any other value through {@see e_front_model::getIfPosted()}
 	 */
 	private function createFieldValue($model, $path, $att)
 	{
-		return empty($att['linkAddress']) ? $model->getIfPosted($path) : $model->getPostedData($path, $model->getData($path));
+		if (!empty($att['linkAddress']))
+		{
+			return $model->getPostedData($path, $model->getData($path));
+		}
+
+		return (varset($att['type']) === 'bbarea' && empty($att['readonly'])) ? $this->bbareaValue($model, $path) : $model->getIfPosted($path);
+	}
+
+	/**
+	 * @param e_front_model $model
+	 * @param string        $path an editor box's data path
+	 * @return mixed the box's value through {@see e_front_model::getIfPosted()}, each stored text in it replaced by what {@see e_form::richTextValue()} gives for it, where that is not null, until the form is posted
+	 */
+	private function bbareaValue($model, $path)
+	{
+		$value = $model->getIfPosted($path);
+
+		if ($model->getPostedData($path) !== null)
+		{
+			return $value;
+		}
+
+		if (!is_array($value))
+		{
+			$richText = $this->richTextValue($model->getData($path));
+
+			return ($richText === null) ? $value : $richText;
+		}
+
+		$stored = $model->getData($path);
+		$texts = is_array($stored) ? $stored : $value;
+
+		foreach ($value as $key => $text)
+		{
+			$richText = $this->richTextValue(isset($texts[$key]) ? $texts[$key] : null);
+			$value[$key] = ($richText === null) ? $text : $richText;
+		}
+
+		return $value;
+	}
+
+	/**
+	 * An editor box's stored text as the box's content, where the rich-text editor reads the box as HTML.
+	 *
+	 * The answer is for a box drawn by {@see e_form::bbarea()} with its default wysiwyg option.
+	 *
+	 * @param mixed $stored the text as saved
+	 * @return string|null the text with its markup characters encoded, ready for a textarea's content, or null where the box's value is not read as HTML or is not text
+	 */
+	public function richTextValue($stored)
+	{
+		if (!is_string($stored) || !check_class(e107::getPref('post_html')))
+		{
+			return null;
+		}
+
+		$editor = e107::wysiwyg(null, true);
+		$boxEditor = e107::wysiwyg(true, true);
+		e107::wysiwyg($editor);
+
+		if ($boxEditor !== 'tinymce4')
+		{
+			return null;
+		}
+
+		$text = (strpos($stored, '[html]') !== false) ? $this->tp->htmlAsWritten($stored) : $stored;
+
+		return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 	}
 
 
@@ -8770,7 +8858,7 @@ class form
 	 */
 	public function form_text($form_name, $form_size, $form_value, $form_maxlength = FALSE, $form_class = 'tbox form-control', $form_readonly = '', $form_tooltip = '', $form_js = '') {
 		$name = ($form_name ? " id='".$form_name."' name='".$form_name."'" : '');
-		$value = (isset($form_value) ? " value='".$form_value."'" : '');
+		$value = (isset($form_value) ? " value='".e107::getParser()->attributeValue($form_value)."'" : '');
 		$size = ($form_size ? " size='".$form_size."'" : '');
 		$maxlength = ($form_maxlength ? " maxlength='".$form_maxlength."'" : '');
 		$readonly = ($form_readonly ? " readonly='readonly'" : '');
@@ -8791,7 +8879,7 @@ class form
 	 */
 	public function form_password($form_name, $form_size, $form_value, $form_maxlength = FALSE, $form_class = 'tbox form-control', $form_readonly = '', $form_tooltip = '', $form_js = '') {
 		$name = ($form_name ? " id='".$form_name."' name='".$form_name."'" : '');
-		$value = (isset($form_value) ? " value='".$form_value."'" : '');
+		$value = (isset($form_value) ? " value='".e107::getParser()->attributeValue($form_value)."'" : '');
 		$size = ($form_size ? " size='".$form_size."'" : '');
 		$maxlength = ($form_maxlength ? " maxlength='".$form_maxlength."'" : '');
 		$readonly = ($form_readonly ? " readonly='readonly'" : '');
@@ -8833,7 +8921,7 @@ class form
 		$tooltip = ($form_tooltip ? " title='".$form_tooltip."'" : '');
 		$wrap = ($form_wrap ? " wrap='".$form_wrap."'" : '');
 		$style = ($form_style ? " style='".$form_style."'" : '');
-		return "\n<textarea class='tbox form-control' cols='".$form_columns."' rows='".$form_rows."' ".$name.$form_js.$style.$wrap.$readonly.$tooltip. '>' .$form_value. '</textarea>';
+		return "\n<textarea class='tbox form-control' cols='".$form_columns."' rows='".$form_rows."' ".$name.$form_js.$style.$wrap.$readonly.$tooltip. '>' .e107::getForm()->asTextareaContent($form_value). '</textarea>';
 	}
 
 	/**

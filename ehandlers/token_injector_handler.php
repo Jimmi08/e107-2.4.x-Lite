@@ -33,6 +33,9 @@ if(!defined('e107_INIT'))
  * - the action has to resolve to this host, because a form posting to a payment
  *   gateway or an external search would otherwise hand the session's CSRF token
  *   to a third party. Anything that cannot be proven same-origin is left alone;
+ * - no other form may be open, because a browser ignores a <form> start tag
+ *   until the open form's </form> and the token would join the open form. A
+ *   form inside <template> is exempt, and opens or closes nothing;
  * - markup inside <textarea>, <script> and HTML comments is never touched. The
  *   language-file editor and several plugin admin areas legitimately place form
  *   markup inside a textarea, and writing into one corrupts the content on save.
@@ -57,27 +60,75 @@ class e_token_injector
 	const FIELD_NAME = 'e-token';
 
 	/**
-	 * One pass over the page. The alternation order matters: a comment, a
-	 * textarea or a script is consumed whole and handed back untouched, so a
-	 * <form> written inside one is never seen as a form.
+	 * Matches an attribute name, whose first character may be an equals sign.
 	 *
-	 * The last two branches consume any other complete tag, and they are what
-	 * keeps the first three honest. Without them the scan could start inside an
-	 * attribute value, so `<div data-x="<script>">` in a news item began a script
-	 * that ran to the theme's footer and quietly swallowed every form between.
-	 * The page rendered perfectly and its forms went out with no token. Now a tag
-	 * is always consumed whole, so its attribute values are never a match start.
-	 *
-	 * Each of the tag branches is followed by a lenient twin matching to the
-	 * first ">", for a tag whose quotes do not balance (`title="Don"t"`). That is
-	 * what a browser's tokenizer does with one, and matching it is better than
-	 * skipping the tag and resuming the scan in the middle of it.
-	 *
-	 * Every repetition is possessive. A lazy .*? costs one backtrack per
-	 * character, which a page carrying a large inline script pushes past
-	 * pcre.backtrack_limit, and the whole pass would then silently do nothing.
+	 * @internal
 	 */
-	const PATTERN = '~<!--(?:[^-]++|-(?!->|-!>))*+--!?>|<textarea\b[^>]*+>[^<]*+(?:<(?!/textarea\s*+>)[^<]*+)*+</textarea\s*+>|<scr[iI]pt\b[^>]*+>[^<]*+(?:<(?!/scr[iI]pt\s*+>)[^<]*+)*+</scr[iI]pt\s*+>|<form\b(?:[^>"\']++|"[^"]*+"|\'[^\']*+\')*+>|<form\b[^>]*+>|<[a-zA-Z][a-zA-Z0-9:._-]*+(?:[^>"\']++|"[^"]*+"|\'[^\']*+\')*+>|<[a-zA-Z][a-zA-Z0-9:._-]*+[^>]*+>~is';
+	const ATTRIBUTE_NAME = '[^\t\n\f\r />][^\t\n\f\r />=]*+';
+
+	/**
+	 * Matches the equals sign between an attribute's name and its value, with the whitespace around it.
+	 *
+	 * @internal
+	 */
+	const ATTRIBUTE_EQUALS = '[\t\n\f\r ]*+=[\t\n\f\r ]*+';
+
+	/**
+	 * Matches an unquoted attribute value.
+	 *
+	 * @internal
+	 */
+	const ATTRIBUTE_UNQUOTED = '[^\t\n\f\r >"\'][^\t\n\f\r >]*+';
+
+	/**
+	 * Matches whatever follows an attribute's name as a browser reads it, with the value, quotes removed, as its one group.
+	 *
+	 * @internal
+	 */
+	const ATTRIBUTE_VALUE = '(?:' . self::ATTRIBUTE_EQUALS . '(?|"([^"]*+)"?+|\'([^\']*+)\'?+|(' . self::ATTRIBUTE_UNQUOTED . '))?)?';
+
+	/**
+	 * Matches the attributes of a tag up to its closing >, capturing nothing.
+	 *
+	 * @internal
+	 */
+	const ATTRIBUTES = '(?:[\t\n\f\r /]*+' . self::ATTRIBUTE_NAME . '(?:' . self::ATTRIBUTE_EQUALS
+		. '(?:"[^"]*+"?+|\'[^\']*+\'?+|' . self::ATTRIBUTE_UNQUOTED . ')?)?)*+[\t\n\f\r /]*+';
+
+	/**
+	 * Matches the rest of a tag after its name: its attributes and the closing > a page may leave out.
+	 *
+	 * @internal
+	 */
+	const TAG_REST = self::ATTRIBUTES . '>?+';
+
+	/**
+	 * Matches <form> and <template> start and end tags, with the name and any slash as its first group.
+	 * Everything else is read as a browser with scripting on reads it, and skipped.
+	 * Not modelled: foreign content (svg, math), where a token can land in what a browser reads as an attribute.
+	 *
+	 * @internal
+	 */
+	const PATTERN = '~<(?:(?!/?+[a-eg-hj-moq-ru-wyzA-EG-HJ-MOQ-RU-WYZ]|/[iInNpPsSxX]|[iI](?![fF])|[sS](?![cCtT])|/[tT](?![eE])|[tT](?![eEiI])|[pP](?![lL])|/?+[fF](?![oO])|[nN](?![oO])|[xX](?![mM]))'
+		. '(?:(/?(?:form|template))(?=[\t\n\f\r />])' . self::ATTRIBUTES . '>'
+		. '|(?:!--(?:-?>|(?:[^-]++|-(?!->|-!>))*+(?:--!?>|\z))'
+		. '|(?:!|\?|/(?![a-zA-Z]))[^>]*+>?+'
+		. '|pla[iI]ntext(?=[\t\n\f\r />]).*+'
+		. '|(?:(?<r>textarea|style|xmp|noembed|noframes)|(?<ti>t[iI]tle)|(?<if>[iI]frame)|noscr[iI]pt)(?=[\t\n\f\r />])' . self::TAG_REST
+		. '[^<]*+(?:<(?!/(?(<r>)\k<r>|(?(<ti>)t[iI]tle|(?(<if>)[iI]frame|noscr[iI]pt)))[\t\n\f\r />])[^<]*+)*+(?:</[^\t\n\f\r />]*+' . self::TAG_REST . '|\z)'
+		. '|scr[iI]pt(?=[\t\n\f\r />])' . self::TAG_REST . '[^<]*+(?:(?:<!--(?:-*+>|[^<-]*+(?:(?:-(?!->)'
+		. '|<scr[iI]pt(?=[\t\n\f\r />])[^<-]*+(?:(?:-(?!->)|<(?!/scr[iI]pt[\t\n\f\r />]))[^<-]*+)*+(?:</scr[iI]pt(?=[\t\n\f\r />])|(?=-->)|\z)'
+		. '|<(?!/?scr[iI]pt[\t\n\f\r />]))[^<-]*+)*+(?:-->|(?=</scr[iI]pt[\t\n\f\r />])|\z))'
+		. '|<(?!/scr[iI]pt[\t\n\f\r />]))[^<]*+)*+(?:</scr[iI]pt' . self::TAG_REST . '|\z))(*SKIP)(*F))'
+		. '|/?[a-zA-Z](?:[^>=]*+>|[^\t\n\f\r />]*+' . self::TAG_REST . ')(*SKIP)(*F))~is';
+
+	/**
+	 * Reads up to four attributes of a start tag from the offset, stopping once a method and an action are read, with the first method's name and value as the first two groups, the first action's as the next two, and the sixth set when another attribute follows.
+	 */
+	private static $methodAndAction = '~\G(?:^<[^\t\n\f\r />]*+)?(?:[\t\n\f\r /]*+(?:'
+		. '(?(1)(?!)|([mM][eE][tT][hH][oO][dD])(?![^\t\n\f\r />=])' . self::ATTRIBUTE_VALUE . '(?(3)(*ACCEPT)))'
+		. '|(?(3)(?!)|([aA][cC][tT][iI][oO][nN])(?![^\t\n\f\r />=])' . self::ATTRIBUTE_VALUE . '(?(1)(*ACCEPT)))'
+		. '|' . self::ATTRIBUTE_NAME . self::ATTRIBUTE_VALUE . ')){0,4}+(?:(?=[\t\n\f\r /]*+' . self::ATTRIBUTE_NAME . ')()|)~';
 
 	/**
 	 * Gate and transform a finished page.
@@ -92,10 +143,10 @@ class e_token_injector
 			return $content;
 		}
 
-		// Publishing a token that nothing will check is not merely wasted work.
-		// It is a live session token stamped into every same-origin form on the
-		// page, including one an author or an attacker put in a news item, and
-		// this pass cannot tell whose form is whose.
+		// In a mode that does not ask a write for a token, publishing one here is
+		// not merely wasted work. It would stamp a live session token into every
+		// same-origin form on the page, including one an author or an attacker put
+		// in a news item, and this pass cannot tell whose form is whose.
 		//
 		// e_TOKEN itself is still minted, because a fair amount of core writes it
 		// into a form by hand and some of those read the bare constant.
@@ -137,16 +188,51 @@ class e_token_injector
 
 		$field = '<input type="hidden" name="' . self::FIELD_NAME . '" value="' . $token . '" />';
 
+		$formIsOpen = false;
+		$templateDepth = 0;
+		$lastTag = null;
+		$lastReplacement = '';
+
 		$replaced = preg_replace_callback(
 			self::PATTERN,
-			function ($match) use ($field, $hosts)
+			function ($match) use ($field, $hosts, &$formIsOpen, &$templateDepth, &$lastTag, &$lastReplacement)
 			{
-				if(strncasecmp($match[0], '<form', 5) !== 0)
+				$closing = ($match[1][0] === '/');
+
+				if(strcasecmp($match[1], $closing ? '/template' : 'template') === 0)
 				{
+					$templateDepth = $closing ? max(0, $templateDepth - 1) : $templateDepth + 1;
+
 					return $match[0];
 				}
 
-				return e_token_injector::isEligibleForm($match[0], $hosts) ? $match[0] . $field : $match[0];
+				if($closing)
+				{
+					if($templateDepth === 0)
+					{
+						$formIsOpen = false;
+					}
+
+					return $match[0];
+				}
+
+				if($templateDepth === 0)
+				{
+					if($formIsOpen)
+					{
+						return $match[0];
+					}
+
+					$formIsOpen = true;
+				}
+
+				if($match[0] !== $lastTag)
+				{
+					$lastTag = $match[0];
+					$lastReplacement = e_token_injector::isEligibleForm($match[0], $hosts) ? $match[0] . $field : $match[0];
+				}
+
+				return $lastReplacement;
 			},
 			$content
 		);
@@ -163,28 +249,58 @@ class e_token_injector
 	 */
 	public static function isEligibleForm($tag, array $hosts)
 	{
-		if(!preg_match('~(?<![\w-])method\s*=\s*["\']?\s*post\b~i', $tag))
+		$attributes = self::readAttributes($tag);
+
+		if(!isset($attributes['method']) || strcasecmp($attributes['method'], 'post') !== 0)
 		{
 			return false;
 		}
 
-		if(!preg_match('~(?<![\w-])act[iI]on\s*=\s*("[^"]*"|\'[^\']*\'|[^\s"\'>]+)~i', $tag, $match))
+		if(!isset($attributes['action']))
 		{
 			return true;
 		}
 
-		$action = trim($match[1], '"\'');
-		$action = html_entity_decode($action, ENT_QUOTES, 'UTF-8');
-		$action = str_replace(array("\t", "\n", "\r"), '', $action);
-		$action = trim($action);
+		$action = str_replace(array("\t", "\n", "\r"), '', $attributes['action']);
+		$action = trim($action, "\x00..\x20");
 
 		return self::isSameOrigin($action, $hosts);
+	}
+
+	/**
+	 * Read the method and action of a start tag, keeping the first of each name as a browser does.
+	 *
+	 * @param string $tag start tag, as written
+	 * @return array<string, string> decoded values by name, for the names the tag carries
+	 */
+	private static function readAttributes($tag)
+	{
+		$attributes = array();
+		$offset = 0;
+		$more = true;
+
+		while($more && count($attributes) < 2 && preg_match(self::$methodAndAction, $tag, $match, 0, $offset))
+		{
+			$offset += strlen($match[0]);
+			$more = isset($match[6]);
+
+			foreach(array('method' => 1, 'action' => 3) as $name => $group)
+			{
+				if(!isset($attributes[$name]) && !empty($match[$group]))
+				{
+					$attributes[$name] = isset($match[$group + 1]) ? html_entity_decode($match[$group + 1], ENT_QUOTES, 'UTF-8') : '';
+				}
+			}
+		}
+
+		return $attributes;
 	}
 
 	/**
 	 * Would a browser send this form action back to one of our own hosts?
 	 *
 	 * Fails closed: anything that cannot be resolved with certainty is refused.
+	 * An ampersand before the query or fragment is refused.
 	 *
 	 * @param string $action decoded form action
 	 * @param array  $hosts  normalised hosts that count as this origin
@@ -195,6 +311,11 @@ class e_token_injector
 		if($action === '' || $action[0] === '#' || $action[0] === '?')
 		{
 			return true;
+		}
+
+		if(strpos((string) substr($action, 0, strcspn($action, '?#')), '&') !== false)
+		{
+			return false;
 		}
 
 		// A backslash is normalised to a slash by browsers, so "\\evil.com" and
@@ -309,9 +430,7 @@ class e_token_injector
 			return $content;
 		}
 
-		$meta = '<meta name="' . self::FIELD_NAME . '" content="' . $token . '" />' . "\n";
-
-		return substr($content, 0, $position) . $meta . substr($content, $position);
+		return substr_replace($content, '<meta name="' . self::FIELD_NAME . '" content="' . $token . '" />' . "\n", $position, 0);
 	}
 
 	/**

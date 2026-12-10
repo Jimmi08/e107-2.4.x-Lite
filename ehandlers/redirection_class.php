@@ -301,7 +301,7 @@ class redirection
 	public function checkMaintenance()
 	{
 		// prevent looping.
-		if(strpos(defset('e_SELF'), 'admin.php') !== FALSE || strpos(defset('e_SELF'), 'sitedown.php') !== FALSE)
+		if(strpos(defset('e_PAGE'), 'admin.php') !== FALSE || strpos(defset('e_PAGE'), 'sitedown.php') !== FALSE)
 		{
 			return;
 		}
@@ -349,13 +349,12 @@ class redirection
 			return;
 		}
 		
-		if(USER && !e_AJAX_REQUEST)
+		if(USER)
 		{
-			$this->restoreMembersOnlyUrl();
-			return;
-		}
-		if(e_AJAX_REQUEST)
-		{
+			if(!e_AJAX_REQUEST)
+			{
+				$this->restoreMembersOnlyUrl();
+			}
 			return;
 		}
 		if(strpos(defset('e_PAGE'), 'admin') !== false)
@@ -963,14 +962,9 @@ class redirection
 	 */
 	public function getStoredDestinationToken()
 	{
-		if(isset($_COOKIE[self::LOGIN_DEST_COOKIE])
-			&& is_string($_COOKIE[self::LOGIN_DEST_COOKIE])
-			&& $this->verifyDestination($_COOKIE[self::LOGIN_DEST_COOKIE]) !== false)
-		{
-			return $_COOKIE[self::LOGIN_DEST_COOKIE];
-		}
+		$token = \e107\Http\Request::getStringParam($_COOKIE, self::LOGIN_DEST_COOKIE);
 
-		return '';
+		return $this->verifyDestination($token) !== false ? $token : '';
 	}
 
 	/**

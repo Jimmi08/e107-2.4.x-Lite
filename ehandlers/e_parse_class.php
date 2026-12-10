@@ -954,6 +954,8 @@ class e_parse
 
 
 	/**
+	 * Text stored as HTML keeps its percent escapes; other text has them decoded unless the page has a rich-text editor.
+	 *
 	 * @param string $text
 	 * @return array|string|string[]
 	 */
@@ -965,20 +967,11 @@ class e_parse
 			return $text;
 		}
 
+		$storedAsHtml = is_string($text) && strpos($text, '[html]') === 0;
 
-		if (is_string($text) && strpos($text, '[html]') === 0)
+		if ($storedAsHtml)
 		{
-			// $text = $this->toHTML($text,true);
-			$search = array('&quot;', '&#039;', '&#092;', '&amp;quot;', '&amp;#039;', '&',); // '&' must be last.
-			$replace = array('"', "'", "\\", '&quot;', '&#039;', '&amp;');
-
-			//	return htmlspecialchars_decode($text);
-			$text = str_replace($search, $replace, $text);
-			//	return $text;
-			//$text  = htmlentities($text,ENT_NOQUOTES, "UTF-8");
-
-			//	return $text;
-
+			$text = str_replace('&', '&amp;', $this->htmlAsWritten($text));
 		}
 		//	return htmlentities($text);
 
@@ -986,7 +979,7 @@ class e_parse
 		$replace = array('$', '"', '&lt;', '&gt;');
 		$text = str_replace($search, $replace, $text);
 
-		if (is_string($text) && e107::wysiwyg() !== true)
+		if (!$storedAsHtml && is_string($text) && e107::wysiwyg() !== true)
 		{
 			// fix for utf-8 issue with html_entity_decode(); ???
 			$text = rawurldecode(str_ireplace(array('%3C', '%3E', '%27'), array('&lt;', '&gt;', '&#039;'), $text));
@@ -994,6 +987,17 @@ class e_parse
 		}
 
 		return $text;
+	}
+
+	/**
+	 * Undo the quote encoding {@see e_parse::toDB()} gives text it stores as HTML; the result is markup again, so encode it for wherever it goes.
+	 *
+	 * @param string $text text stored with the [html] marker
+	 * @return string
+	 */
+	public function htmlAsWritten($text)
+	{
+		return str_replace(array('&quot;', '&#039;', '&#092;', '&amp;quot;', '&amp;#039;'), array('"', "'", '\\', '&quot;', '&#039;'), $text);
 	}
 
 	/**
@@ -1871,14 +1875,20 @@ class e_parse
 
 
 	/**
+	 * Expand the bbcodes in $text; one inside an attribute value of a tag is expanded encoded for that attribute.
+	 *
 	 * @param string $text
 	 * @param $postID
 	 * @return string
 	 */
 	public function parseBBCodes($text, $postID)
 	{
+		$bbcodes = function ($value) use ($postID)
+		{
+			return $this->parseBBCodesBeforeShortcodes($value, $postID, false);
+		};
 
-		return $this->parseBBCodesBeforeShortcodes($text, $postID, self::$bbcodeShortcodes);
+		return $this->parseBBCodesBeforeShortcodes($this->expandInsideTags($text, '[', $bbcodes), $postID, self::$bbcodeShortcodes);
 	}
 
 	/**
@@ -2255,7 +2265,7 @@ class e_parse
 
 						case 'scode':
 						case 'code' :
-							$full_text = $this->parseBBCodes($this->expandInsideTags($this->restoreEntitiesOutsideCode($matches[0], $opts['value']), '[', $bbcodes), $postID);
+							$full_text = $this->parseBBCodes($this->restoreEntitiesOutsideCode($matches[0], $opts['value']), $postID);
 							break;
 					}
 
@@ -3545,7 +3555,7 @@ class e_parse
 
 			try
 			{
-				$url = (string) $this->parseTemplate($this->disarmShortcodeParameters($url), true);
+				$url = (string) $this->expandStoredShortcodes($url);
 			}
 			finally
 			{
@@ -6234,7 +6244,7 @@ class e_parse
 					$size = 'S24';
 				}
 
-				return "<i class='" . $size . ' ' . $text . "'></i>";
+				return "<i class='" . $size . ' ' . $this->attributeValue($text) . "'></i>";
 
 				break;
 
@@ -6369,13 +6379,13 @@ class e_parse
 		}
 
 
-		$idAtt = (!empty($parm['id'])) ? "id='" . $parm['id'] . "' " : '';
-		$style = (!empty($parm['style'])) ? "style='" . $parm['style'] . "' " : '';
+		$idAtt = (!empty($parm['id'])) ? "id='" . $this->attributeValue($parm['id']) . "' " : '';
+		$style = (!empty($parm['style'])) ? "style='" . $this->attributeValue($parm['style']) . "' " : '';
 		$class = (!empty($parm['class'])) ? $parm['class'] . ' ' : '';
 		$placeholder = isset($parm['placeholder']) ? $parm['placeholder'] : '';
 		$title = (!empty($parm['title'])) ? " title='" . $this->toAttribute($parm['title']) . "' " : '';
 
-		$text = '<' . $tag . " {$idAtt}class='" . $class . $prefix . $id . $size . $spin . $rotate . $fixedW . "' " . $style . $title . '>' . $placeholder . '</' . $tag . '>';
+		$text = '<' . $tag . " {$idAtt}class='" . $this->attributeValue($class . $prefix . $id . $size . $spin . $rotate . $fixedW) . "' " . $style . $title . '>' . $placeholder . '</' . $tag . '>';
 		$text .= ($options !== false) ? $options : '';
 
 		return $text;
@@ -6667,7 +6677,59 @@ class e_parse
 
 
 	/**
-	 * Display an icon.
+	 * Icon markup {@see e_parse::toIcon()} may return, or null when the text is anything else.
+	 *
+	 * @param string $icon text starting '<i '
+	 * @return string|null
+	 */
+	private function iconMarkup($icon)
+	{
+		if (!preg_match('/^<i((?:\s+[a-z][a-z-]*=(?:"[^"]*"|\'[^\']*\'))+)\s*><\/i>\s*$/D', $icon, $element))
+		{
+			return null;
+		}
+
+		preg_match_all('/\s+([a-z][a-z-]*)=(?:"([^"]*)"|\'([^\']*)\')/', $element[1], $attributes, PREG_SET_ORDER);
+
+		$hasClass = false;
+		$encoded = true;
+		$rebuilt = '<i';
+
+		foreach ($attributes as $attribute)
+		{
+			$name = $attribute[1];
+			$value = isset($attribute[3]) ? $attribute[3] : $attribute[2];
+
+			if ($name === 'class')
+			{
+				if (!preg_match('/^[A-Za-z0-9_ .-]*$/D', $value))
+				{
+					return null;
+				}
+
+				$hasClass = true;
+			}
+			elseif ($name !== 'title' && strpos($name, 'aria-') !== 0)
+			{
+				return null;
+			}
+
+			$safe = $this->attributeValue($value);
+			$encoded = $encoded && $safe === $value;
+			$rebuilt .= ' ' . $name . '="' . $safe . '"';
+		}
+
+		if (!$hasClass)
+		{
+			return null;
+		}
+
+		return $encoded ? $icon : $rebuilt . '></i>';
+	}
+
+
+	/**
+	 * Display an icon from a glyph name, an image path, or icon markup: an empty <i> element with a quoted class list and only title or aria-* attributes beside it is returned with every value encoded, as it is when already encoded, and any other text starting '<i ' is read, encoded, as an icon name.
 	 *
 	 * @param string $icon
 	 * @example $tp->toIcon("{e_IMAGES}icons/something.png");
@@ -6685,9 +6747,16 @@ class e_parse
 		//	return "<div class='alert alert-danger'>Use \$tp->toImage() instead of toIcon() for ".$icon."</div>"; // debug info only.
 		//	}
 
-		if (strpos($icon, '<i ') === 0) // if it's html (ie. css sprite) return the code.
+		if (strpos($icon, '<i ') === 0)
 		{
-			return $icon;
+			$markup = $this->iconMarkup($icon);
+
+			if ($markup !== null)
+			{
+				return $markup;
+			}
+
+			$icon = $this->attributeValue($icon);
 		}
 
 		$ext = pathinfo($icon, PATHINFO_EXTENSION);
@@ -6949,6 +7018,18 @@ class e_parse
 
 		return $html;
 
+	}
+
+
+	/**
+	 * Expand the shortcodes in a stored link address as text of the address, encoded for a quoted href, each shortcode handed its parameters as {@see e_parse::toHTML()} hands them to one named in stored text.
+	 *
+	 * @param string $url the address, its constants already expanded
+	 * @return string
+	 */
+	public function toLinkAddressAttribute($url)
+	{
+		return $this->attributeValue($this->expandStoredShortcodes((string) $url));
 	}
 
 
@@ -8431,6 +8512,17 @@ class e_parse
 	}
 
 	/**
+	 * Expand the shortcodes named in text that is not a template, each handed its parameters as {@see e_parse::disarmShortcodeParameters()} leaves them.
+	 *
+	 * @param string $text
+	 * @return string
+	 */
+	private function expandStoredShortcodes($text)
+	{
+		return $this->parseTemplate($this->disarmShortcodeParameters($text), true);
+	}
+
+	/**
 	 * @return array the entity table toHTML() applies to body text, built once
 	 */
 	private function bodyEntities()
@@ -8554,10 +8646,10 @@ class e_parse
 		// Optional short-code conversion
 		if ($opts['parse_sc'])
 		{
-			$text = $this->parseTemplate($this->disarmShortcodeParameters($this->expandInsideTags($text, '{', function ($value)
+			$text = $this->expandStoredShortcodes($this->expandInsideTags($text, '{', function ($value)
 			{
-				return $this->parseTemplate($this->disarmShortcodeParameters($value), true);
-			})), true);
+				return $this->expandStoredShortcodes($value);
+			}));
 		}
 
 		/**

@@ -949,7 +949,7 @@ class xmlClass
 	 * @param array $tables - table names without the prefix
 	 * @param array|null $plugPrefs
 	 * @param array|null $themePrefs
-	 * @param array $options [optional] debug, return, query, fields, exclude (column names to leave out of every exported row)
+	 * @param array $options [optional] debug, return, query, fields, exclude (column names to leave out of every exported row, and column => keys to leave out of the array that column stores)
 	 * @return string text / file for download
 	 */
 	public function e107Export($xmlprefs, $tables, $plugPrefs=null, $themePrefs=null, $options = array())
@@ -968,7 +968,7 @@ class xmlClass
 		{
 			$xmlArray = e107::getSingleton('xmlClass')->loadXMLfile(e_CORE."xml/default_install.xml",'advanced');
 			$default = e107::getSingleton('xmlClass')->e107ImportPrefs($xmlArray,'core');
-			$excludes = array('social_login','replyto_email','replyto_name','siteadminemail','menuconfig_list','plug_installed','shortcode_legacy_list','siteurl','cookie_name','install_date', 'wysiwyg');
+			$excludes = array('social_login','replyto_email','replyto_name','siteadminemail','menuconfig_list','plug_installed','shortcode_legacy_list','siteurl','cookie_name','install_date', 'wysiwyg', \e107\Security\SealedToken::PREF_SECRET, 'smtp_password', 'mail_bounce_pass');
 		}
 
 		if(varset($xmlprefs)) // Export Core Preferences.
@@ -980,14 +980,16 @@ class xmlClass
 				ksort($theprefs);
 				foreach($theprefs as $key=>$val)
 				{
-					if($type === 'core' && $this->modifiedPrefsOnly == true && (($val == $default[$key]) || in_array($key,$excludes) || strpos($key, 'e_') === 0))
+					$original = varset($default[$key], null);
+
+					if($type === 'core' && $this->modifiedPrefsOnly == true && (($val == $original) || in_array($key,$excludes) || strpos($key, 'e_') === 0))
 					{
 						continue;
 					}
 					elseif(!empty($options['debug']))
 					{
 						echo "<div>Original/Modiied <b>".$key."</b>";
-						var_dump($default[$key],$val);
+						var_dump($original,$val);
 						echo "</div>";
 
 					}
@@ -1134,6 +1136,11 @@ class xmlClass
 							continue;
 						}
 
+						if(isset($exclude[$key]))
+						{
+							$val = $this->withoutStoredKeys($val, (array) $exclude[$key]);
+						}
+
 						$text .= "\t\t\t<field name=\"".$key."\">".$this->e107ExportValue($val,$key)."</field>\n";
 					}
 
@@ -1195,6 +1202,26 @@ class xmlClass
 	}
 
 	/**
+	 * @param mixed $stored a column's value, holding an array as e107 stores one
+	 * @param string[] $keys keys to leave out of that array
+	 * @return mixed the value as stored when it neither holds nor names any of them, else what can be read of the array without them
+	 */
+	private function withoutStoredKeys($stored, array $keys)
+	{
+		$data = e107::unserialize($stored);
+		$data = is_array($data) ? $data : array();
+		$text = (string) $stored;
+		$keys = array_flip($keys);
+
+		if(!array_intersect_key($data, $keys) && str_replace(array_keys($keys), '', $text) === $text)
+		{
+			return $stored;
+		}
+
+		return array_diff_key($data, $keys);
+	}
+
+	/**
 	 * Return an Array of core preferences from e107 XML Dump data
 	 *
 	 * @param array $XMLData Raw XML e107 Export Data
@@ -1233,6 +1260,12 @@ class xmlClass
 		foreach($XMLData[$key][$prefType] as $val)
 		{
 			$name = $val['@attributes']['name'];
+
+			if($key === 'prefs' && $name === \e107\Security\SealedToken::PREF_SECRET)
+			{
+				continue;
+			}
+
 			// if(strpos($val['@value'], 'array (') === 0)
 			// {
 				// echo '<pre>'.$val['@value'];

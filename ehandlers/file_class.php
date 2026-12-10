@@ -19,13 +19,11 @@
  * @author        e107 Inc.
  */
 
+use e107\System\ExecutionLimit;
+
 if(!defined('e107_INIT'))
 {
 	exit;
-}
-if(defined('SAFE_MODE') && SAFE_MODE === false)
-{
-	@set_time_limit(10 * 60);    // throws error in safe-mode.
 }
 
 //session_write_close();
@@ -891,6 +889,54 @@ class e_file
 		return true;
 	}
 
+	/**
+	 * @param string $path a path from the site's folder, as e_BASE spells it, or from $root
+	 * @param string $root the site's folder as an absolute path, such as e_ROOT
+	 * @param string[] $codeless folders, from the site's folder, that hold no code; an empty one refuses every path
+	 * @return bool whether $path names a .php file inside the site's folder by folder and file names alone, outside every $codeless folder; a folder linked in from elsewhere counts as inside
+	 */
+	public static function isSitePhpFile($path, $root, array $codeless = array())
+	{
+		if(!is_string($path))
+		{
+			return false;
+		}
+
+		$root = is_string($root) ? preg_replace('#[^/\\\\]\z#', '$0/', $root) : '';
+
+		if($root !== '' && strpos($path, $root) === 0)
+		{
+			$path = (string) substr($path, strlen($root));
+		}
+		else
+		{
+			$path = preg_replace('#^\./(\.?/)*#', '', $path);
+		}
+
+		if(!self::isSafeRelativePath($path) || strpbrk($path, ':\\') !== false || substr($path, -4) !== '.php')
+		{
+			return false;
+		}
+
+		foreach(explode('/', $path) as $part)
+		{
+			if($part === '' || $part === '.')
+			{
+				return false;
+			}
+		}
+
+		foreach($codeless as $folder)
+		{
+			if((string) $folder === '' || stripos($path, (string) $folder) === 0)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 
 	/**
 	 * The directories send() will serve from when a caller does not name its own.
@@ -1090,20 +1136,7 @@ class e_file
 			return false;
 		}
 
-		// The transfer's own budget belongs to cURL: curlOptions() sets
-		// CURLOPT_TIMEOUT from this same value, and curlFollow() spends one
-		// budget across the whole redirect chain. PHP's execution limit is a
-		// different thing and applies to the whole process, so it is only ever
-		// raised here, never lowered. set_time_limit($timeout) re-armed it at
-		// exactly $timeout, which turned this file's own ten minute grant above
-		// into 40 seconds for everything that ran after the first download, and
-		// 0, meaning no limit at all, into 40 seconds on CLI.
-		$executionLimit = (int) ini_get('max_execution_time');
-
-		if($executionLimit > 0 && $executionLimit < $timeout)
-		{
-			@set_time_limit($timeout);
-		}
+		ExecutionLimit::extend($timeout);
 
 		$buffer = $this->curlFollow($remote_url, array('timeout' => $timeout),
 			function($cp) use ($fp)
@@ -2508,6 +2541,9 @@ class e_file
 	 *                     REPLACES the getSendRoots() default rather than adding
 	 *                     to it, so a caller handling untrusted input can narrow
 	 *                     itself to a single directory.
+	 *                     'filename' => the name the browser saves it as, by
+	 *                     default the name of the file on disk; control
+	 *                     characters are dropped and quotes escaped.
 	 *
 	 */
 	function send($file, $opts = array())
@@ -2549,9 +2585,8 @@ class e_file
 			}
 		}
 
-		@set_time_limit(10 * 60);
+		ExecutionLimit::extend(10 * 60);
 		@session_write_close();
-		@ini_set("max_execution_time", 10 * 60);
 		while(ob_get_length() !== false)  // destroy all ouput buffering
 		{
 			ob_end_clean();
@@ -2562,6 +2597,7 @@ class e_file
 		// that passed the containment check.
 		if(is_file($path) && is_readable($path) && connection_status() == 0)
 		{
+			$file = addcslashes(preg_replace('/[\x00-\x1F\x7F]/', '', vartrue($opts['filename'], $file)), '"\\');
 			$seek = 0;
 			if(strpos(varset($_SERVER['HTTP_USER_AGENT'], ''), "MSIE") !== false)
 			{
@@ -2754,18 +2790,20 @@ class e_file
 	 *
 	 * @return string
 	 */
-	public static function scriptExecutionRule()
+	private static function scriptExecutionRule()
 	{
 
 		$scripts = "phar|php|php[0-9]|phps|phtml|pht|shtml|cgi|htaccess|htpasswd";
+		$documents = "svgz?|xml|xslt?|xht|xhtml|html?";
 
-		return self::SCRIPT_RULE_MARKER . ". Delete it and the directory runs what it holds.\n"
+		return self::SCRIPT_RULE_MARKER . ". Keep this line, or e107 writes the rule again;\n"
+			. "# to switch the rule off, delete what follows it.\n"
 			. "#\n"
 			. "# This tree is public by design: avatars, site images and every\n"
 			. "# {e_MEDIA_IMAGE} URL a theme emits are fetched from it directly, so\n"
 			. "# nothing here stops an image being read. What it stops is a file being\n"
-			. "# executed, because the bytes under this directory arrive from uploads\n"
-			. "# and from remote feeds.\n"
+			. "# executed, by the server or by the browser that opens it, because the\n"
+			. "# bytes under this directory arrive from uploads and from remote feeds.\n"
 			. "#\n"
 			. "# e107 appends this block once and recognises it by the line above, so\n"
 			. "# an edited copy survives an upgrade.\n"
@@ -2779,6 +2817,23 @@ class e_file
 			. "\n"
 			. "<IfModule mod_alias.c>\n"
 			. "\tRedirectMatch 403 \"(?i)\\.(" . $scripts . ")(\\.|$)\"\n"
+			. "</IfModule>\n"
+			. "\n"
+			. "# A document a browser runs script in is served as text, an SVG, which\n"
+			. "# an <img> still draws, opens in a sandbox, and no file is sniffed into\n"
+			. "# a type the server did not send.\n"
+			. "AddType text/plain .xml .xsl .xslt .xht .xhtml .htm .html\n"
+			. "\n"
+			. "<IfModule mod_headers.c>\n"
+			. "\tHeader set X-Content-Type-Options \"nosniff\"\n"
+			. "\n"
+			. "\t<FilesMatch \"(?i)\\.(" . $documents . ")(\\.|$)\">\n"
+			. "\t\tHeader set Content-Security-Policy \"sandbox\"\n"
+			. "\t</FilesMatch>\n"
+			. "\n"
+			. "\t<FilesMatch \"(?i)\\.pdf$\">\n"
+			. "\t\tHeader unset Content-Security-Policy\n"
+			. "\t</FilesMatch>\n"
 			. "</IfModule>\n"
 			. "\n"
 			. "# A directory holding an .htaccess of its own replaces the parent's\n"
@@ -2840,7 +2895,7 @@ class e_file
 
 		$rule = ($existing === '' ? '' : "\n") . self::scriptExecutionRule();
 
-		return @file_put_contents($file, $rule, FILE_APPEND) !== false;
+		return e107::writeFileAtomic($file, $existing . $rule, is_file($file) ? fileperms($file) & 0777 : null);
 	}
 
 
@@ -3591,8 +3646,8 @@ class e_file
 	/**
 	 * Download and extract a zipped copy of e107
 	 *
-	 * @param string $url              "core" to download the e107 core from Git master or
-	 *                                 a custom download URL
+	 * @param string $url              "core" to download the e107 core from Git master, or the address of a
+	 *                                 language pack's archive {@see e107\Outbound\Endpoints::LANGUAGE_PACK_DOWNLOAD_ADDRESS}
 	 * @param string $destination_path The e107 root where the downloaded archive should be extracted,
 	 *                                 with a directory separator at the end
 	 * @return array|bool FALSE on failure;
@@ -3623,16 +3678,24 @@ class e_file
 					'/.github/',
 					'/e107_tests/',
 				);
+				$intoSiteRoot = true;
 				break;
 
 			// language.
 			// eg. https://github.com/e107translations/Spanish/archive/v2.1.5.zip
 			default:
-				// 'e107-master.zip';
-				$localfile = str_replace(array(e107\Outbound\Endpoints::LANGUAGE_PACK_DOWNLOAD_ADDRESS, '/archive/v'), array('', '-'), $url); //remove dirs.
+				if(!preg_match('#^' . preg_quote(e107\Outbound\Endpoints::LANGUAGE_PACK_DOWNLOAD_ADDRESS, '#') . '([A-Za-z0-9_-]+)/archive/(?:refs/tags/)?([A-Za-z0-9._-]+)\.zip\z#', $url, $pack))
+				{
+					$this->error = 'Not the address of a language pack archive: ' . $url;
+
+					return false;
+				}
+
+				$localfile = $pack[1] . '-' . $pack[2] . '.zip';
 				$remotefile = $url;
 				$excludes = array();
 				$excludeMatch = array('alt_auth', 'tagwords', 'faqs');
+				$intoSiteRoot = false;
 
 		}
 
@@ -3656,7 +3719,17 @@ class e_file
 		chmod(e_TEMP . $localfile, 0755);
 		require_once(e_HANDLER . "pclzip.lib.php");
 
-		$zipBase = str_replace('.zip', '', $localfile); // eg. e107-master
+		$archive = new PclZip(e_TEMP . $localfile);
+		$unarc = ($fileList = $archive->extract(PCLZIP_OPT_PATH, e_TEMP, PCLZIP_OPT_SET_CHMOD, 0755)); // Store in TEMP first.
+		$zipBase = is_array($unarc) ? $this->getRootFolder($unarc) : false;
+
+		if($zipBase === false)
+		{
+			$this->error = 'Could not extract a folder from ' . $localfile . ': ' . $archive->errorInfo(true);
+
+			return false;
+		}
+
 		$excludes[] = $zipBase;
 
 		$newFolders = array(
@@ -3671,14 +3744,15 @@ class e_file
 			$zipBase . '/e107_system/'    => $destination_path . e107::getFolder('SYSTEM'),
 			$zipBase . '/e107_themes/'    => $destination_path . e107::getFolder('THEMES'),
 			$zipBase . '/e107_web/'       => $destination_path . e107::getFolder('WEB'),
-			$zipBase . '/'                => $destination_path
 		);
+
+		if($intoSiteRoot)
+		{
+			$newFolders[$zipBase . '/'] = $destination_path;
+		}
 
 		$srch = array_keys($newFolders);
 		$repl = array_values($newFolders);
-
-		$archive = new PclZip(e_TEMP . $localfile);
-		$unarc = ($fileList = $archive->extract(PCLZIP_OPT_PATH, e_TEMP, PCLZIP_OPT_SET_CHMOD, 0755)); // Store in TEMP first.
 
 		$error = array();
 		$success = array();
@@ -3689,21 +3763,22 @@ class e_file
 		{
 			if(
 				$this->matchFound($v['stored_filename'], $excludeMatch) ||
-				in_array($v['stored_filename'], $excludes)
+				in_array($v['stored_filename'], $excludes) ||
+				!$this->matchFound($v['stored_filename'], $srch)
 			)
 			{
 				$skipped[] = $v['stored_filename'];
 				continue;
 			}
 
+			if($v['folder'] == 1)
+			{
+				continue;
+			}
+
 			$oldPath = $v['filename'];
 			$newPath = str_replace($srch, $repl, $v['stored_filename']);
 
-			if($v['folder'] == 1 && is_dir($newPath))
-			{
-				// $skipped[] =  $newPath. " (already exists)";
-				continue;
-			}
 			@mkdir(dirname($newPath), 0755, true);
 			if(!rename($oldPath, $newPath))
 			{
@@ -3714,6 +3789,13 @@ class e_file
 				$success[] = $newPath;
 			}
 
+		}
+
+		if(empty($success) && empty($error))
+		{
+			$this->error = $localfile . " holds no files for e107's folders.";
+
+			return false;
 		}
 
 		return array('success' => $success, 'error' => $error, 'skipped' => $skipped);
