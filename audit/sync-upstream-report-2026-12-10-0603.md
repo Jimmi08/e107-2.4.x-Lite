@@ -415,10 +415,9 @@ Further decision during setup: `audits-not-delete-me` existed already → keep, 
   cookie, `'title'` dropped from `pageOutput`. The `/* LITE MODIFICATION  fix for 404 page */` block (`:735`)
   untouched.
 - **§7.2 — `install.php`:** Lite version kept. Upstream changes since the previous baseline:
-  - `14c993f9f` fix(install): resume from the cookie on a page load only — the `e107install_state` cookie is read
-    only on a `GET` request. **Not taken.**
-  - `0d7cbd2ed`, `d13da6e4d`, `04afcece4`, `f94163acf` — **ported** after the sync by instruction; see
-    "install.php: upstream fixes ported" at the end of this report.
+  - `0d7cbd2ed`, `d13da6e4d`, `04afcece4`, `f94163acf`, `14c993f9f` — **ported** after the sync by instruction;
+    see "install.php: upstream fixes ported" at the end of this report. No upstream `install.php` change of this
+    range is left untaken.
 
 ## 6. ecore/ (← e107_core/)
 
@@ -550,16 +549,21 @@ path literal needed mapping. No marker added (`install.php` is a Lite-owned file
 | 3 | `f94163acf` fix(install): show the database server's messages as text | `a59a0b66f` | `self::asText()` around the DB error texts and the server note: `stage_3()` `:1242`, `:1286`, `:1311`; `stage_4()` `:1487` (`$mysql_note`); `create_tables()` `:2745`, `:2755`, `:2793`. All in class `e_install`; `getLastErrorText()` is in `ehandlers/Database/ConnectionTrait.php:1108` (identical to upstream). |
 | 4 | `0d7cbd2ed` fix(install): take the installer's language only from its own list | `93b98e09a` | `stage_2()` `:1017–1021` — no longer copies `$_POST['language']` (the `get_lan_file()` path still does, then settles it). `import_configuration()` `:2187` — calls `settleLanguage()` and logs a warning when the language was replaced. `get_lan_file()` `:2536` — `settleLanguage()` instead of the bare English default. New `private function settleLanguage()` `:2559`: keeps `previous_steps['language']` only when `get_languages()` lists it, else `English`. `get_languages()`, `get_lan_file()`, `stage_2()`, `settleLanguage()` are now line-for-line equal to upstream; `get_languages()` reads `e107_dirs['LANGUAGES_DIRECTORY']`, so it lists `elanguages/` in Lite. |
 
+| 5 | `14c993f9f` fix(install): resume from the cookie on a page load only | `be058a6bf` | top level, `:418` — the `e107install_state` cookie stands in for `$_POST['previous_steps']` only when `$_SERVER['REQUEST_METHOD']` is `GET`; the three comment lines above the condition are removed, as upstream. Lite had the same cookie fallback (identical block; the cookie is set at `:372`, cleared at `:394–396`, and its value is still checked by `install_state_verify()` below); `14c993f9f` is an ancestor of `8e098c9c3`. `varset()` is loaded at `:281` (`core_functions.php`). Ported after the other four, by a separate instruction. |
 `import_configuration()` still differs from upstream only by the round 6 not-taken `2f3dc809b` (`nologs` position).
+
+Line numbers in rows 1–4 are as after commit 4; commit 5 removes three comment lines at `:418`, so in the final file
+every line from `:418` on is three lower (e.g. `asText()` `:1620`, `settleLanguage()` `:2556`).
 
 **STOPs:** none.
 
 **Markers in `install.php`:** before 5, after 5 (the same five marker lines; now at `:67`, `:1682`, `:2024`, `:2059`, `:3132`,
-before at `:67`, `:1677`, `:2019`, `:2054`, `:3108`). No change.
+before at `:67`, `:1677`, `:2019`, `:2054`, `:3108`). After the cookie fix (commit 5): 5, at `:67`, `:1679`,
+`:2021`, `:2056`, `:3129`. No change.
 
 **Updated rule:** Lite keeps its own `install.php`, but upstream security fixes in it are reported and ported one by
 one, each as its own commit `install: port upstream <short-sha>`.
 
-**Checks:** `php -l install.php` clean after each commit. The four commits change only `install.php`; this report
+**Checks:** `php -l install.php` clean after each commit. The five commits change only `install.php`; this report
 change is the only other file. `git status` clean, no `.rej` / `.orig`. Both branches pushed; no merge, no PR,
 nothing to `main`.
