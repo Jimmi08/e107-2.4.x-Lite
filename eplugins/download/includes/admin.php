@@ -593,16 +593,30 @@ $columnInfo = array(
                 $sql = e107::getDb('mmcleanup');
                 if(strpos($deleted_data['download_url'], '{e_MEDIA_') === 0 && $sql->createQueryBuilder()->delete('core_media')->where('media_url', $deleted_data['download_url'])->execute())
                 {
-                    $mediaFile = e107::getParser()->replaceConstants($deleted_data['download_url']);
-                    @unlink($mediaFile);
+                    $this->deleteMediaFile($deleted_data['download_url']);
                     e107::getMessage()->addSuccess('Associated media record successfully erased');
                 }
                 if(strpos($deleted_data['download_image'], '{e_MEDIA_') === 0 && $sql->createQueryBuilder()->delete('core_media')->where('media_url', $deleted_data['download_image'])->execute())
                 {
-                    $mediaImage = e107::getParser()->replaceConstants($deleted_data['download_image']);
                     e107::getMessage()->addSuccess('Associated media image successfully erased');
-                    @unlink($mediaImage);
+                    $this->deleteMediaFile($deleted_data['download_image']);
                 }
+            }
+        }
+
+        /**
+         * Deletes the file a media address names, when that file lies inside the media folder.
+         *
+         * @param string $address a media_url, {e_MEDIA_...} constants unexpanded
+         * @return void
+         */
+        private function deleteMediaFile($address)
+        {
+            $file = e107::getFile()->resolveSendPath($this->tp->replaceConstants($address), array(e_MEDIA));
+
+            if($file !== false)
+            {
+                @unlink($file);
             }
         }
 
@@ -958,12 +972,12 @@ $columnInfo = array(
 		                  $text .= "<td><a href='".e_PLUGIN."download/download.php?view.".$row['download_id']."'>".$tp->toHTML($row['download_name']).'</a></td>';
 		                  $text .= '<td>'.$tp->toHTML($row['download_category_name']).'</td>';
 		                  if (strlen($row['download_url']) > 0) {
-		                     $text .= '<td>'.$row['download_url'].'</td>';
+		                     $text .= '<td>'.$tp->toHTML($row['download_url'], false, 'TITLE,scparse_off,defs_off').'</td>';
 		                  } else {
-		   					   $mirrorArray = download::makeMirrorArray($row['download_mirror'], TRUE);
+		   					   $mirrorArray = $this->makeMirrorArray($row['download_mirror'], TRUE);
 		                     $text .= '<td>';
 		                     foreach($mirrorArray as $mirror) {
-		                        $text .= $mirror['url'].'<br/>';
+		                        $text .= $tp->toAttribute($mirror['url'], true).'<br/>';
 		                     }
 		                     $text .= '</td>';
 		                  }
@@ -1011,10 +1025,10 @@ $columnInfo = array(
 		                  if (strlen($row['download_url']) > 0) {
 		                     $text .= '<td>'.$tp->toHTML($row['download_url']).'</td>';
 		                  } else {
-		   					   $mirrorArray = download::makeMirrorArray($row['download_mirror'], TRUE);
+		   					   $mirrorArray = $this->makeMirrorArray($row['download_mirror'], TRUE);
 		                     $text .= '<td>';
 		                     foreach($mirrorArray as $mirror) {
-		                        $text .= $mirror['url'].'<br/>';
+		                        $text .= $tp->toAttribute($mirror['url'], true).'<br/>';
 		                     }
 		                     $text .= '</td>';
 		                  }
@@ -1071,7 +1085,7 @@ $columnInfo = array(
 		                        $text .= "<td><a href='".e_PLUGIN."download/download.php?view.".$row['download_id']."'>".$tp->toHTML($row['download_name']).'</a></td>';
 		                        $text .= '<td>'.$tp->toHTML($row['download_category_name']).'</td>';
 		                        $text .= '<td>'.$tp->toHTML($row['download_url']).'</td>';
-		                        $text .= '<td>'.$row['download_filesize'].' / ';
+		                        $text .= '<td>'.$tp->toAttribute($row['download_filesize'], true).' / ';
 		                        $text .= $filesize;
 		                        $text .= '</td>';
 		                        $text .= '<td>
@@ -1194,6 +1208,8 @@ $columnInfo = array(
 			{
 				$temp[$expected_param] = $_POST[$expected_param];
 			}
+
+			$temp['download_denied'] = $tp->toDB($temp['download_denied']);
 
 			$temp['download_subsub'] = $_POST['download_subsub'] ? '1' : '0';
 			$temp['download_incinfo'] = $_POST['download_incinfo'] ? '1' : '0';
@@ -1330,7 +1346,7 @@ $columnInfo = array(
 	                    <tr>
 	                       <td>".DOWLAN_66."</td>
 	                       <td class='form-inline'>
-	                          <input class='form-control' type='text' name='download_filesize_external' size='8' value='{$download_filesize}' maxlength='10'/>
+	                          <input class='form-control' type='text' name='download_filesize_external' size='8' value='".$tp->toAttribute($download_filesize, true)."' maxlength='10'/>
 	                       	 <select class='form-control' name='download_filesize_unit'>
 						      <option value='B'{$b_sel}>".CORE_LAN_B."</option>
 						      <option value='KB'{$kb_sel}>".CORE_LAN_KB."</option>
@@ -1369,7 +1385,7 @@ $columnInfo = array(
 	            foreach ($mirrorList as $mirror)
 	            {
 	               extract($mirror);
-	               $text .= "<option value='{$mirror_id}'".($mirror_id == $mirrorArray[($count-1)]['id'] ? " selected='selected'" : "").">{$mirror_name}</option>\n";
+	               $text .= "<option value='{$mirror_id}'".($mirror_id == $mirrorArray[($count-1)]['id'] ? " selected='selected'" : "").">".$tp->toHTML($mirror_name, false, 'TITLE,scparse_off,defs_off')."</option>\n";
 	            }
 	
 	            $text .= "</select>
@@ -1447,7 +1463,8 @@ $columnInfo = array(
 	                     <td style='width:20%'>".DOWLAN_18."</td>
 	                     <td style='width:80%'>
 	      ";
-	      $text .= $frm->bbarea('download_description',$download_description);
+	      $richText = $frm->richTextValue($download_description);
+	      $text .= $frm->bbarea('download_description', ($richText === null) ? $download_description : $richText);
 		  
 	      $text .= "     </td>
 	                  </tr>
@@ -2134,7 +2151,8 @@ $columnInfo = array(
 	      <tr>
 	      <td style='width: 30%;'>".DOWLAN_18."</td>
 	      <td style='width: 70%;'>";
-	      $text .= $frm->bbarea('mirror_description',$mirror_description);
+	      $richText = $frm->richTextValue($mirror_description);
+	      $text .= $frm->bbarea('mirror_description', ($richText === null) ? $mirror_description : $richText);
 	      $text .= "</td>
 	      </tr>
 
@@ -2220,6 +2238,10 @@ $columnInfo = array(
 
 			$agree_flag = $pref['agree_flag'];
 		   	$agree_text = $pref['agree_text'];
+			$richText = $frm->richTextValue($agree_text);
+			$agree_text = ($richText === null) ? $agree_text : $richText;
+			$richText = $frm->richTextValue($pref['download_denied']);
+			$download_denied = ($richText === null) ? $pref['download_denied'] : $richText;
 		      $c = $pref['download_php'] ? " checked = 'checked' " : "";
 		      $sacc = (varset($pref['download_incinfo'],0) == '1') ? " checked = 'checked' " : "";
 		      $order_options = array(
@@ -2295,7 +2317,7 @@ $columnInfo = array(
 		            		      </tr>
 		            		      <tr>
 		            		         <td>".DOWLAN_164."</td>
-		            		         <td><input type='text' name='recent_download_days' class='form-control' value='".$pref['recent_download_days']."' size='3' maxlength='3'/>
+		            		         <td><input type='text' name='recent_download_days' class='form-control' value='".$this->tp->toAttribute($pref['recent_download_days'], true)."' size='3' maxlength='3'/>
 		            		         </td>
 		            		      </tr>
 		            		   </table>
@@ -2340,7 +2362,7 @@ $columnInfo = array(
 		            		      </tr>
 		            		      <tr>
 		            		         <td>".DOWLAN_146."</td>
-		            		         <td>".$frm->bbarea('download_denied',$pref['download_denied'])."</td>
+		            		         <td>".$frm->bbarea('download_denied',$download_denied)."</td>
 		            		      </tr>
 		            		   </table>
 		            		</div>
@@ -2448,26 +2470,36 @@ $columnInfo = array(
 
 
 
+		/**
+		 * Moves an upload into the downloads folder or the legacy download image folders, or a folder inside one of them.
+		 *
+		 * @param string $oldname a file in the upload folder
+		 * @param string $newname where it goes
+		 * @return bool whether the file is now at $newname
+		 */
 		function move_file($oldname,$newname)
 		{
 		
 			$mes = e107::getMessage();
+			$directory = dirname($newname);
+			$held = e107::getFile()->resolveSendRoot($directory, array(e_DOWNLOAD, e_FILE.'downloadthumbs/', e_FILE.'downloadimages/')) !== false;
 			
-			if (file_exists($newname))
+			if ($held && file_exists($newname))
 		    {
 		    	return TRUE;
 		    }
-		
-			if (!file_exists($oldname) || is_dir($oldname))
+
+			$upload = e107::getFile()->resolveSendPath($oldname, array(e_UPLOAD));
+
+			if ($upload === false || is_dir($upload))
 			{
 				$mes->addError(DOWLAN_68 . " : ".$oldname);
 		        return FALSE;
 			}
 		
-			$directory = dirname($newname);
-			if (is_writable($directory))
+			if ($held && is_writable($directory))
 			{
-		         if (!rename($oldname,$newname))
+		         if (!rename($upload,$newname))
 		         {
 		            $mes->addError(DOWLAN_152." ".$oldname ." -> ".$newname);
 		            return FALSE;

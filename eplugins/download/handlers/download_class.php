@@ -8,6 +8,8 @@
  *
  */
 
+use e107\Http\Request;
+
 if (!e107::isInstalled('download')) { exit(); }
 
 class download
@@ -99,7 +101,7 @@ class download
 		$tp = e107::getParser();
 		$pref = e107::getPref();
 	
-		$tmp = explode('.', e_QUERY);
+		$tmp = array_pad(explode('.', e_QUERY), 6, '');
 		
 		$order = str_replace("download_","", varset($pref['download_order'], 'id'));
 						
@@ -113,10 +115,10 @@ class download
 		// v2.x 
 		if(!empty($_GET['action']))
 		{
-			$this->qry['action'] 	= (string) $_GET['action'];
+			$this->qry['action'] 	= Request::getStringParam($_GET, 'action');
 			$this->qry['view'] 		= varset($_GET['view']) ? intval($_GET['view']) : $this->qry['view'];
-			$this->qry['id']		= intval($_GET['id']);
-			$this->qry['order'] 	= vartrue($_GET['order']) && in_array("download_".$_GET['order'],$this->orderOptions) ? $_GET['order'] : $this->qry['order'];
+			$this->qry['id']		= (int) varset($_GET['id'], 0);
+			$this->qry['order'] 	= in_array("download_".Request::getStringParam($_GET, 'order'),$this->orderOptions) ? $_GET['order'] : $this->qry['order'];
 			$this->qry['sort'] 		= (varset($_GET['sort']) == 'asc') ? "asc" : 'desc';	
 			$this->qry['from']		= (int) varset($_GET['from'],0);
 
@@ -149,8 +151,8 @@ class download
 		if(varset($_POST['view'])) 
 		{
 			$this->qry['view'] 		= varset($_POST['view']) ? intval($_POST['view']) : 10;
-			$this->qry['order'] 	= varset($_POST['order']) && in_array("download_".$_POST['order'],$this->orderOptions) ? $_POST['order'] : 'datestamp';
-			$this->qry['sort'] 		= (strtolower($_POST['sort']) == 'asc') ? "asc" : 'desc';	
+			$this->qry['order'] 	= in_array("download_".Request::getStringParam($_POST, 'order'),$this->orderOptions) ? $_POST['order'] : 'datestamp';
+			$this->qry['sort'] 		= (strtolower(Request::getStringParam($_POST, 'sort')) == 'asc') ? "asc" : 'desc';
 		}	
 		
 
@@ -536,6 +538,8 @@ class download
 			return null;
 		}
 
+		$this->enterPostedComment($dlrow);
+
 		if(!defined("DL_IMAGESTYLE"))
 		{
 			define("DL_IMAGESTYLE","border:0px");
@@ -645,7 +649,7 @@ class download
 		{
 			$template = e107::getTemplate('download','download');
 			
-			$DOWNLOAD_LIST_CAPTION 		= $template['list']['caption'];	
+			$DOWNLOAD_LIST_CAPTION 		= varset($template['list']['caption']);
 			$DOWNLOAD_LIST_TABLE_START 	= $template['list']['start'];	
 			$DOWNLOAD_LIST_TABLE 		= $template['list']['item'];
 			$DOWNLOAD_LIST_TABLE_END 	= $template['list']['end'];		
@@ -736,7 +740,7 @@ class download
 		$total_downloads = $countQb->from("download")
 			->where('download_category', (int) $this->qry['id'])
 			->where('download_active', '>', 0)
-			->where(\e107\Userclass\Membership::current()->predicate('download_visible'))
+			->where(\e107\Userclass\Membership::current()->predicateOrBlank('download_visible'))
 			->count();
 		
 		
@@ -746,7 +750,7 @@ class download
 
 			/* there are subcats - display them ... */
 			$visitor = \e107\Userclass\Membership::current();
-			$visible = $visitor->predicate('d.download_visible');
+			$visible = $visitor->predicateOrBlank('d.download_visible');
 
 			$subQb = $sql->createQueryBuilder();
 			$subQb->select('dc.*')
@@ -841,7 +845,7 @@ class download
 			->select('*')->from('download')
 			->where('download_category', (int) $this->qry['id'])
 			->where('download_active', '>', 0)
-			->where(\e107\Userclass\Membership::current()->predicate('download_visible'))
+			->where(\e107\Userclass\Membership::current()->predicateOrBlank('download_visible'))
 			->orderBy($orderColumn, $orderDir)
 			->setFirstResult((int) $this->qry['from'])
 			->setMaxResults((int) $this->qry['view'])
@@ -960,8 +964,8 @@ class download
 
 		$breadcrumb 	= array();
 		$breadcrumb[]	= array('text' => LAN_PLUGIN_DOWNLOAD_NAME,			'url' => e107::url('download','index', $dlrow));
-		$breadcrumb[]	= array('text' => $dlrow['download_category_name'],	'url' => e107::url('download','category', $dlrow)); 
-		$breadcrumb[]	= array('text' => $dlrow['download_name'],			'url' => e107::url('download','item', $dlrow)); 
+		$breadcrumb[]	= array('text' => $tp->toHTML($dlrow['download_category_name'], false, 'TITLE,scparse_off,defs_off'),	'url' => e107::url('download','category', $dlrow)); 
+		$breadcrumb[]	= array('text' => $tp->toHTML($dlrow['download_name'], false, 'TITLE,scparse_off,defs_off'),			'url' => e107::url('download','item', $dlrow)); 
 		$breadcrumb[]	= array('text' => LAN_dl_45,						'url' => null);
 
 		e107::breadcrumb($breadcrumb);
@@ -1172,10 +1176,39 @@ class download
 			->leftJoin('download_category', 'dc', $qb->expr()->compareColumns('d.download_category', 'dc.download_category_id'))
 			->where('d.download_id', (int) $id)
 			->where('d.download_active', '>', 0)
-			->where($visitor->predicate('d.download_visible'))
+			->where($visitor->predicateOrBlank('d.download_visible'))
 			->where($visitor->predicate('dc.download_category_class'))
 			->setMaxResults(1)
 			->fetchRow();
+	}
+
+
+	/**
+	 * Enters the comment a browser without JavaScript posted to this download's page.
+	 *
+	 * @param array $dlrow the download the page shows, from {@see download::fetchVisibleRow()}
+	 * @return void
+	 */
+	private function enterPostedComment(array $dlrow)
+	{
+		if(!isset($_POST['commentsubmit']))
+		{
+			return;
+		}
+
+		if(!e107::getPref('anon_post') && !e107::getUser()->isUser())
+		{
+			return;
+		}
+
+		e107::getComment()->enter_comment(
+			Request::getStringParam($_POST, 'author_name'),
+			Request::getStringParam($_POST, 'comment'),
+			'download',
+			(int) $dlrow['download_id'],
+			0,
+			Request::getStringParam($_POST, 'subject')
+		);
 	}
 
 
