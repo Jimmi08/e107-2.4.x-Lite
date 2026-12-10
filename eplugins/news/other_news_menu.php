@@ -19,7 +19,7 @@ use e107\Database\SqlFragment;
 if (!defined('e107_INIT')) { exit; }
 
 // Load Data
-if($cacheData = e107::getCache()->retrieve("nq_othernews"))
+if($cacheData = e107::getCache()->retrieve("nq_othernews", e_news_item::cacheAge(e107::getCache(), e107::getDb())))
 {
 	echo $cacheData;
 	return;
@@ -36,6 +36,8 @@ $ix = new news;
 
 
 $caption = TD_MENU_L1;
+$template = array('start' => '', 'end' => '');
+$itemStyle = $OTHERNEWS_STYLE;
 
 if(!empty($parm))
 {
@@ -49,7 +51,7 @@ if(!empty($parm))
 	}
 }
 
-if(!$OTHERNEWS_STYLE)
+if(!$itemStyle)
 {
 	if(THEME_LEGACY !== true) // v2.x
 	{
@@ -69,7 +71,7 @@ if(!$OTHERNEWS_STYLE)
 
 		$caption = "<div class='inline-text'>".$template['caption']." ".$item_selector."</div>";		
 				
-		$OTHERNEWS_STYLE = $template['item']; 
+		$itemStyle = $template['item'];
 	}
 	else //v1.x
 	{
@@ -78,11 +80,8 @@ if(!$OTHERNEWS_STYLE)
 		{
 			$caption =  e107::getParser()->toHTML($parms['caption'], true,'TITLE');
 		}
-			
-		$template['start'] = '';
-		$template['end'] = '';	
-			
-		$OTHERNEWS_STYLE = "
+
+		$itemStyle = "
 		<div style='padding:3px;width:100%'>
 		<table style='border-bottom:1px solid black;width:100%' cellpadding='0' cellspacing='0'>
 		<tr>
@@ -144,15 +143,12 @@ $param['template_key']  = 'news_menu/other/item';
 $style 					= defset('OTHERNEWS_CELL');
 $nbr_cols 				= defset('OTHERNEWS_COLS');
 
-$_t = time();
 $qb = $sql->createQueryBuilder();
 $qb->addSelect(SqlFragment::raw('n.*, u.user_id, u.user_name, u.user_customtitle, nc.category_id, nc.category_name, nc.category_sef, nc.category_icon'))
 	->from('news', 'n')
 	->leftJoin('user', 'u', $qb->expr()->compareColumns('n.news_author', 'u.user_id'))
 	->leftJoin('news_category', 'nc', $qb->expr()->compareColumns('n.news_category', 'nc.category_id'))
-	->where(\e107\Userclass\Membership::current()->predicate('n.news_class'))
-	->where('n.news_start', '<', $_t)
-	->where($qb->expr()->anyOf($qb->expr()->eq('n.news_end', 0), $qb->expr()->gt('n.news_end', $_t)))
+	->where(e_news_item::visibleTo(\e107\Userclass\Membership::current()))
 	->where($qb->expr()->findInSet('n.news_render_type', 2))
 	->orderBy('n.news_datestamp', 'DESC')
 	->setFirstResult(0)->setMaxResults(OTHERNEWS_LIMIT);
@@ -172,7 +168,7 @@ if ($otherNewsRows)
 		{
 			$text .= ($t % $nbr_cols == 0) ? "<tr>" : "";
 			$text .= "\n<td style='$style ; width:$wid%;'>\n";
-			$text .= $ix->render_newsitem($row, 'return', '', $OTHERNEWS_STYLE, $param);
+			$text .= $ix->render_newsitem($row, 'return', '', $itemStyle, $param);
 	
 			$text .= "\n</td>\n";
 			if (($t+1) % $nbr_cols == 0) {
@@ -202,7 +198,7 @@ if ($otherNewsRows)
 		{
 			$active = ($loop == 0) ? 'active' : '';
 			
-			$TMPL = str_replace("{ACTIVE}", $active, $OTHERNEWS_STYLE);	
+			$TMPL = str_replace("{ACTIVE}", $active, $itemStyle);	
 			
 			$text .= $ix->render_newsitem($row, 'return', '', $TMPL, $param);
 			$loop++;

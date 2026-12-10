@@ -38,12 +38,9 @@ class news_featurebox // include plugin-folder in the name.
 	{
 		$fbox = array();
 
-		$nobody_regexp = "(^|,)(".str_replace(",", "|", e_UC_NOBODY).")(,|$)";
-
 		$qb = e107::getDb()->createQueryBuilder();
 		$rows = $qb->select('*')->from('news')
-			->where(\e107\Userclass\Membership::current()->predicate('news_class'))
-			->where($qb->expr()->not($qb->expr()->regexp('news_class', $nobody_regexp)))
+			->where(e_news_item::visibleTo(\e107\Userclass\Membership::current(), ''))
 			->where($qb->expr()->findInSet('news_render_type', 5))
 			->orderBy('news_datestamp', 'DESC')
 			->setMaxResults(10)
@@ -51,16 +48,21 @@ class news_featurebox // include plugin-folder in the name.
 
 		if($rows)
 		{
+			$news = e107::getScBatch('news');
+			$shown = $news->getScVar('news_item');
 			foreach($rows as $row)
 			{
+				$news->setScVar('news_item', $row);
+				$image = $news->handleMultiple(array());
 				$fbox[] = array(
 					'title'			=> $row['news_title'],
 					'url'			=> '{e_BASE}news.php?extend.'.$row['news_id'],
 					'body'			=> $row['news_summary'],
-					'image'			=> $row['news_image'],
+					'image'			=> varset($image['file']),
 					'class'			=> $row['news_class']
 				);
 			}
+			$news->setScVar('news_item', $shown);
 
 			return $fbox;
 	    };

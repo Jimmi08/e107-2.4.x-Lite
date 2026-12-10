@@ -18,7 +18,7 @@ else
 }
 
 $cacheString = 'nq_news_latest_menu_'.md5(serialize($parm).USERCLASS_LIST.e_LANGUAGE.$currentID);
-$cached = e107::getCache()->retrieve($cacheString);
+$cached = e107::getCache()->retrieve($cacheString, e_news_item::cacheAge(e107::getCache(), e107::getDb()));
 if(false === $cached)
 {
 	e107::plugLan('news');
@@ -34,7 +34,7 @@ if(false === $cached)
 
 	if(isset($parms['caption'][e_LANGUAGE]))
 	{
-		$parms['caption'] = $parms['caption'][e_LANGUAGE];
+		$parms['caption'] = e107::getParser()->toHTML($parms['caption'][e_LANGUAGE], false, 'TITLE,scparse_off,defs_off');
 	}
 
 	if(empty($parms['tmpl']))
