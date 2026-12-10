@@ -46,6 +46,7 @@ class forum_front
 
 		$ns = e107::getRender();
 		$tp = e107::getParser();
+		$forumTitle = $tp->toHTML($forum->prefs->get('title'), false, 'TITLE,scparse_off,defs_off');
 
 		$text = '';
 
@@ -285,7 +286,7 @@ class forum_front
 
 			if($forum->prefs->get('enclose'))
 			{
-				$ns->tablerender($forum->prefs->get('title'), $forum_new_start . $forum_newstring . $forum_new_end, 'forum');
+				$ns->tablerender($forumTitle, $forum_new_start . $forum_newstring . $forum_new_end, 'forum');
 			}
 			else
 			{
@@ -295,7 +296,7 @@ class forum_front
 
 
 		$breadarray = array(
-			array('text' => $forum->prefs->get('title'), 'url' => e107::url('forum', 'index'))
+			array('text' => $forumTitle, 'url' => e107::url('forum', 'index'))
 		);
 
 		e107::breadcrumb($breadarray);
@@ -309,7 +310,7 @@ class forum_front
 
 		if($forum->prefs->get('enclose'))
 		{
-			$ns->tablerender($forum->prefs->get('title'), $forum_main_start . $forum_string . $forum_main_end, 'forum');
+			$ns->tablerender($forumTitle, $forum_main_start . $forum_string . $forum_main_end, 'forum');
 		}
 		else
 		{
@@ -360,7 +361,7 @@ class forum_front
 		if(deftrue('BOOTSTRAP'))
 		{
 			$breadarray = array(
-				array('text' => e107::pref('forum', 'title', LAN_PLUGIN_FORUM_NAME), 'url' => e107::url('forum', 'index')),
+				array('text' => e107::getParser()->toHTML(e107::pref('forum', 'title', LAN_PLUGIN_FORUM_NAME), false, 'TITLE,scparse_off,defs_off'), 'url' => e107::url('forum', 'index')),
 				array('text' => LAN_FORUM_0016, 'url' => null)
 			);
 
@@ -470,7 +471,7 @@ class forum_front
 						$data['NEWIMAGE'] = $IMAGE_new_small;
 					}
 
-					$data['LASTPOSTUSER'] = !empty($row['user_name']) ? "<a href='" . e107::url('user/profile/view', array('name' => $row['user_name'], 'id' => $row['thread_lastuser'])) . "'>" . $row['user_name'] . "</a>" : LAN_ANONYMOUS;
+					$data['LASTPOSTUSER'] = !empty($row['user_name']) ? "<a href='" . e107::url('user/profile/view', array('name' => $row['user_name'], 'id' => $row['thread_lastuser'])) . "'>" . e107::getParser()->attributeValue($row['user_name']) . "</a>" : LAN_ANONYMOUS;
 					$data['LASTPOSTDATE'] = $tp->toDate($row['thread_lastpost'], 'relative');
 
 					$data['LASTPOSTUSERAVATAR'] =  $tp->toAvatar(e107::user($row['thread_lastuser']));
@@ -497,7 +498,7 @@ class forum_front
 			if(deftrue('BOOTSTRAP'))
 			{
 				$breadarray = array(
-					array('text' => e107::pref('forum', 'title', LAN_PLUGIN_FORUM_NAME), 'url' => e107::url('forum', 'index')),
+					array('text' => e107::getParser()->toHTML(e107::pref('forum', 'title', LAN_PLUGIN_FORUM_NAME), false, 'TITLE,scparse_off,defs_off'), 'url' => e107::url('forum', 'index')),
 					array('text' => LAN_FORUM_0030, 'url' => null)
 				);
 

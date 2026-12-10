@@ -566,9 +566,16 @@ e107::css('inline',"
 				$admin_rules = $row;
 			}
 
-			$guesttext 	= $tp->toForm(vartrue($guest_rules['gen_chardata']));
-			$membertext = $tp->toForm(vartrue($member_rules['gen_chardata']));
-			$admintext 	= $tp->toForm(vartrue($admin_rules['gen_chardata']));
+			$rulesText = function ($stored) use ($frm, $tp)
+			{
+				$richText = $frm->richTextValue($stored);
+
+				return ($richText === null) ? $tp->toForm($stored) : $richText;
+			};
+
+			$guesttext 	= $rulesText(vartrue($guest_rules['gen_chardata']));
+			$membertext = $rulesText(vartrue($member_rules['gen_chardata']));
+			$admintext 	= $rulesText(vartrue($admin_rules['gen_chardata']));
 
 			$text = "
 			<form method='post' action='".e_SELF."?mode=main&action=rules'  id='wmform'>
@@ -1120,7 +1127,7 @@ e107::css('inline',"
 			switch($mode)
 			{
 				case 'read': // List Page
-					return str_replace(":::","<br />",$curVal);
+					return str_replace(":::","<br />",$this->storedTextAsHtml($curVal));
 					break;
 
 				case 'write': // Edit Page
