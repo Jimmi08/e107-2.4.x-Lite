@@ -12,5 +12,7 @@
 		<pref name="auth_badpassword">0</pref>
 		<pref name="auth_method2">0</pref>
 		<pref name="auth_extended"></pref>
+		<!-- LITE FEATURE: alt_auth #1 otherdb outbound user sync -->
+		<pref name="auth_signup">0</pref>
 	</mainPrefs>
 </e107Plugin>
