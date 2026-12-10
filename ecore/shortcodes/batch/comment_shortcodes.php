@@ -64,14 +64,15 @@ class comment_shortcodes extends e_shortcode
 	function sc_username($parm = null)
 	{
 		global $USERNAME;
+		$name = e107::getParser()->attributeValue(vartrue($this->var['comment_author_name']));
 		if (isset($this->var['comment_author_id']) && $this->var['comment_author_id'])
 		{
-			$USERNAME = $parm == 'raw' ? $this->var['comment_author_name'] : "<a href='".e107::getUrl()->create('user/profile/view', array('id' => $this->var['comment_author_id'], 'name' => $this->var['comment_author_name']))."'>".$this->var['comment_author_name']."</a>\n";
+			$USERNAME = $parm == 'raw' ? $name : "<a href='".e107::getUrl()->create('user/profile/view', array('id' => $this->var['comment_author_id'], 'name' => $this->var['comment_author_name']))."'>".$name."</a>\n";
 		}
 		else
 		{
 			$this->var['user_id'] = 0;
-			$USERNAME = preg_replace("/[0-9]+\./", '', vartrue($this->var['comment_author_name']));
+			$USERNAME = preg_replace("/[0-9]+\./", '', $name);
 			$USERNAME = str_replace("Anonymous", LAN_ANONYMOUS, $USERNAME);
 		}
 		return $USERNAME;
@@ -310,14 +311,19 @@ class comment_shortcodes extends e_shortcode
 					'size'        => 61,
 				);
 
+				$name = varset($_SESSION['comment_author_name'], '');
+				$sent = '';
+
 				// Prevent anon users changing names on the same session.
-				if(vartrue($_SESSION['comment_author_name']))
+				if($name)
 				{
 					$options['disabled'] = 'disabled';
+					$sent = $form->hidden('author_name', $name, array('id' => 'author-name-sent'));
 				}
 
 				$text = '<div class="'.$class.'">';
-				$text .= $form->text('author_name', $_SESSION['comment_author_name'], 100, $options);
+				$text .= $form->text('author_name', $name, 100, $options);
+				$text .= $sent;
 				$text .= '</div>';
 
 				return $text;
