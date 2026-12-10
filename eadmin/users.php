@@ -59,18 +59,36 @@ class users_admin extends e_admin_dispatcher
 
 
 	// Route access. (equivalent of getperms() for each mode/action )
-	//
-	// TODO main/list and main/edit are still unmapped, so the file-top
-	// getperms('4|U0|U1|U2|U3') remains the whole of their authorisation. The
-	// permission code the listing and the editor should carry is a decision for
-	// the route-authorisation work, not for a security release: what the writes
-	// on those routes may do is constrained at the model instead, in
-	// beforeUpdate() and in the batch guard below.
 	protected $perm = array(
+		'main/list'         => '4|U0',
+		'main/grid'         => '4|U0',
+		'main/filter'       => '4|U0',
+		'main/inline'       => '4|U0',
+		'main/delete'       => '4|U0',
+		'main/userclass'    => '4',
+		'main/test'         => '4|U0',
+		'main/edit'         => '4',
+		'main/admin'        => '3',
 		'main/add'          => '4|U1|U0',
 		'main/prefs'        => '4|U2',
 		'main/maintenance'  => '4',
 		'main/ranks'        => '4|U3',
+		'main/emulatestop'  => null,
+		'main/create'       => '0',
+		'main/copyperms'    => '0',
+		'main/pasteperms'   => '0',
+		'main/emulate'      => '0',
+		'main/logoutas'     => '0',
+		'main/sort'         => '0',
+		'ranks/list'        => '4|U3',
+		'ranks/grid'        => '4|U3',
+		'ranks/create'      => '4|U3',
+		'ranks/edit'        => '4|U3',
+		'ranks/inline'      => '4|U3',
+		'ranks/delete'      => '4|U3',
+		'ranks/filter'      => '4|U3',
+		'ranks/prefs'       => '0',
+		'ranks/sort'        => '0',
 	);
 
 
@@ -144,6 +162,8 @@ JS;
 		// Catch useraction
 		if (isset($_POST['useraction']))
 		{
+			$route = $this->getRequest()->getMode().'/'.$this->getRequest()->getAction();
+
 			if(is_array($_POST['useraction']))
 			{
 				foreach ($_POST['useraction'] as $key => $val)
@@ -174,7 +194,7 @@ JS;
 							->where('user_id', $id)
 							->fetchRow();
 						$rplc_from = array('[x]', '[y]', '[z]');
-						$rplc_to = array($user['user_name'], $user['user_email'], $id);
+						$rplc_to = array(e107::getParser()->attributeValue($user['user_name']), e107::getParser()->attributeValue($user['user_email']), $id);
 						$message = str_replace($rplc_from, $rplc_to, USRLAN_222);
 						$this->getController()->deleteConfirmMessage = $message;
 					}
@@ -265,6 +285,10 @@ JS;
 				break;
 			}
 			
+			if($this->getRequest()->getMode().'/'.$this->getRequest()->getAction() !== $route)
+			{
+				$this->checkAccess();
+			}
 		}
 		
 		return parent::runObservers($run_header);
@@ -334,7 +358,7 @@ class users_admin_ui extends e_admin_ui
  		'user_login' 		=> array('title' => LAN_USER_03,	'tab'=>0, 'type' => 'text',	'inline'=>true, 'data'=>'safestr', 'width' => 'auto'), // Real name (no real vetting)
  		'user_customtitle' 	=> array('title' => LAN_USER_04,	'tab'=>0, 'type' => 'text',	'inline'=>true, 'data'=>'safestr', 'width' => 'auto'), // No real vetting
  		'user_password' 	=> array('title' => LAN_PASSWORD,	'tab'=>0, 'type' => 'method',	'data'=>'safestr', 'search'=>false, 'width' => 'auto'), //TODO add md5 option to form handler?
-		'user_sess' 		=> array('title' => LAN_SESSION,	'tab'=>0, 'noedit'=>true, 'type' => 'text',	'width' => 'auto'), // Photo
+		'user_sess' 		=> array('title' => LAN_SESSION,	'tab'=>0, 'noedit'=>true, 'nolist'=>true, 'search'=>false, 'type' => 'text',	'width' => 'auto'), // Photo
  		'user_image' 		=> array('title' => LAN_USER_07,	'tab'=>0, 'type' => 'method',	'data'=>'str', 'width' => 'auto','thclass'=>'center','class'=>'center'), // Avatar
  		'user_email' 		=> array('title' => LAN_EMAIL,		'tab'=>0, 'type' => 'text', 'inline'=>true, 'data'=>'safestr',	'width' => 'auto', 'writeParms'=>array('size'=>'xxlarge')),
 		'user_hideemail' 	=> array('title' => LAN_USER_10,	'tab'=>0, 'type' => 'boolean', 'data'=>'int',	'width' => 'auto', 'thclass'=>'center', 'class'=>'center', 'filter'=>true, 'batch'=>true, 'readParms'=>'trueonly=1'),
@@ -405,7 +429,7 @@ class users_admin_ui extends e_admin_ui
 		{
 			$type = isset($types[$field]) ? $types[$field] : $default;
 
-			$bound = self::pdoBoundValue($type, $value);
+			$bound = array('value' => e107::getDb()->applyFieldType($type, $value));
 			$bound['type'] = self::pdoBoundType($type, $bound['value']);
 
 			$out[$field] = $bound;
@@ -415,54 +439,12 @@ class users_admin_ui extends e_admin_ui
 	}
 
 	/**
-	 * Coerce one value exactly as the legacy bound CRUD path did (mirrors
-	 * ConnectionTrait::_getPDOValue): the value transform depends on the
-	 * field type, and a '_NULL_' value collapses to a real NULL regardless of
-	 * type. Returns array('value' => mixed) so callers can pair it with
-	 * {@see users_admin_ui::pdoBoundType()}.
-	 *
-	 * @param string $type field type (int, todb, escape, null, array, float...).
-	 * @param mixed $value raw value.
-	 * @return array array('value' => mixed)
-	 */
-	private static function pdoBoundValue($type, $value)
-	{
-		if(is_string($value) && $value === '_NULL_')
-		{
-			$type = 'null';
-		}
-
-		switch($type)
-		{
-			case 'int':
-			case 'integer':
-				return array('value' => (int) $value);
-
-			case 'float':
-				return array('value' => e107::getParser()->toNumber($value));
-
-			case 'null':
-				$nv = (is_string($value) && ($value !== '_NULL_') && ($value !== '')) ? $value : null;
-				return array('value' => $nv);
-
-			case 'array':
-				return array('value' => is_array($value) ? e107::serialize($value) : $value);
-
-			case 'todb':
-				return array('value' => ($value == '') ? '' : e107::getParser()->toDB($value));
-
-			default:
-				return array('value' => $value);
-		}
-	}
-
-	/**
 	 * Bind-parameter type for a field, mirroring
 	 * ConnectionTrait::_getPDOType (the original field type drives the bind
 	 * type; a 'null' type emits PARAM_NULL only when the coerced value is null).
 	 *
 	 * @param string $type original field type.
-	 * @param mixed $value coerced value from {@see users_admin_ui::pdoBoundValue()}.
+	 * @param mixed $value coerced value from {@see \e107\Database\ConnectionInterface::applyFieldType()}.
 	 * @return int e_db::PARAM_*
 	 */
 	private static function pdoBoundType($type, $value)
@@ -752,6 +734,16 @@ class users_admin_ui extends e_admin_ui
 
 
 	/**
+	 * A user moderator, who holds U0 and not the editor, writes a member's status, display name, real name and custom title from the list, and no other field.
+	 */
+	public function hasListWriteAccess($field)
+	{
+		return parent::hasListWriteAccess($field)
+			|| (in_array($field, array('user_ban', 'user_name', 'user_login', 'user_customtitle'), true)
+				&& e107::getUser()->checkAdminPerms('U0'));
+	}
+
+	/**
 	 * Whether the caller may grant or revoke administrator status. '3' is
 	 * "Modify Admin perms", which is what ListUnadminTrigger() and
 	 * AdminObserver() already require, and what the permission widgets already
@@ -802,13 +794,19 @@ class users_admin_ui extends e_admin_ui
 			return false;
 		}
 
+		if(array_key_exists('user_class', $new_data) && $new_data['user_class'] === null)
+		{
+			$new_data['user_class'] = '';
+		}
+
 		if(isset($new_data['user_class']) && is_array($new_data['user_class']))
 		{
 			$new_data['user_class'] = implode(',', $this->classesAfterTree(varset($old_data['user_class'], ''), $new_data['user_class']));
 		}
 
 		if(isset($new_data['user_class'])
-			&& $this->refusesClassChange($new_data['user_class'], varset($old_data['user_class'], '')))
+			&& (!$this->isClassList($new_data['user_class'])
+				|| $this->refusesClassChange($new_data['user_class'], varset($old_data['user_class'], ''))))
 		{
 			$this->refuseAdminAction('Refused a user class change on user '.(int) $id);
 			return false;
@@ -838,7 +836,10 @@ class users_admin_ui extends e_admin_ui
 			$email = (isset($new_data['user_email']) && $new_data['user_email']) ? $new_data['user_email'] : $old_data['user_email'];
 			$new_data['user_password'] = e107::getUserSession()->HashPassword($savePassword, $loginname);
 
-			e107::getMessage()->addDebug("Password Hash: ".$new_data['user_password']);
+			if(e107::getUser()->isMainAdmin())
+			{
+				e107::getMessage()->addDebug("Password Hash: ".$new_data['user_password']);
+			}
 		}
 		
 		if(!$this->canGrantAdmin())
@@ -847,7 +848,7 @@ class users_admin_ui extends e_admin_ui
 		}
 
 		$new_data['user_perms'] = $this->canGrantAdmin() && !empty($new_data['perms'])
-			? e_userperms::serializePerms($new_data['perms'], e107::getUser()->isMainAdmin(), e107::getParser())
+			? e107::getUserPerms()->serializeDefinedPerms((array) $new_data['perms'], e107::getUser()->isMainAdmin(), e107::getParser())
 			: varset($old_data['user_perms'], '');
 
 		if($this->getAction() === 'edit')
@@ -947,6 +948,7 @@ class users_admin_ui extends e_admin_ui
 			return;
 		}
 
+		$userid = intval($userid);
 		$sql = e107::getDb();
 		$tp = e107::getParser();
 		$sysuser = e107::getSystemUser($userid, false);
@@ -971,7 +973,7 @@ class users_admin_ui extends e_admin_ui
 		$vars = array('x'=>$sysuser->getId(), 'y'=> $sysuser->getName(), 'z'=> $sysuser->getValue('email'));
 
 		e107::getLog()->add('USET_06', $tp->lanVars( USRLAN_162, $vars), E_LOG_INFORMATIVE);
-		e107::getMessage()->addSuccess("(".$sysuser->getId().".".$sysuser->getName()." - ".$sysuser->getValue('email').") ".USRLAN_9);
+		e107::getMessage()->addSuccess("(".$sysuser->getId().".".e107::getParser()->attributeValue($sysuser->getName())." - ".e107::getParser()->attributeValue($sysuser->getValue('email')).") ".USRLAN_9);
 		
 		// List data reload
 		$this->getTreeModel()->loadBatch(true);
@@ -989,6 +991,7 @@ class users_admin_ui extends e_admin_ui
 			return;
 		}
 
+		$userid = intval($userid);
 		$sql = e107::getDb();
 		$mes = e107::getMessage();
 		$admin_log = e107::getLog();
@@ -1016,7 +1019,7 @@ class users_admin_ui extends e_admin_ui
 			{
 				$vars = array('x'=>$row['user_id'], 'y'=> $row['user_name']);
 				e107::getLog()->add('USET_05',$tp->lanVars(USRLAN_161, $vars), E_LOG_INFORMATIVE);
-				$mes->addSuccess("(".$userid.".".$row['user_name']." - {$row['user_email']}) ".USRLAN_8);
+				$mes->addSuccess("(".$userid.".".$tp->attributeValue($row['user_name'])." - ".$tp->attributeValue($row['user_email']).") ".USRLAN_8);
 			}
 			if (trim($row['user_ip']) == "")
 			{
@@ -1063,6 +1066,7 @@ class users_admin_ui extends e_admin_ui
 			return;
 		}
 
+		$userid = intval($userid);
 		$e_event = e107::getEvent();
 		$admin_log = e107::getLog();
 		$sysuser = e107::getSystemUser($userid, false);
@@ -1101,7 +1105,7 @@ class users_admin_ui extends e_admin_ui
 			e107::getEvent()->trigger('userfull', $row); //BC
 			e107::getEvent()->trigger('admin_user_activated', $row);
 			
-			$mes->addSuccess(USRLAN_86." (#".$sysuser->getId()." : ".$sysuser->getName().' - '.$sysuser->getValue('email').")");
+			$mes->addSuccess(USRLAN_86." (#".$sysuser->getId()." : ".e107::getParser()->attributeValue($sysuser->getName()).' - '.e107::getParser()->attributeValue($sysuser->getValue('email')).")");
 			
 			$this->getTreeModel()->loadBatch(true);
 
@@ -1109,11 +1113,11 @@ class users_admin_ui extends e_admin_ui
 			{
 				if($sysuser->email('activated', array('mail_subject' => USRLAN_113.' '.SITENAME)) === true)
 				{
-					$mes->addSuccess(USRLAN_224." ".$sysuser->getName().' ('.$sysuser->getValue('email').')');
+					$mes->addSuccess(USRLAN_224." ".e107::getParser()->attributeValue($sysuser->getName()).' ('.e107::getParser()->attributeValue($sysuser->getValue('email')).')');
 				}
 				else 
 				{
-					$mes->addError(USRLAN_225." ".$sysuser->getName().' ('.$sysuser->getValue('email').')');
+					$mes->addError(USRLAN_225." ".e107::getParser()->attributeValue($sysuser->getName()).' ('.e107::getParser()->attributeValue($sysuser->getValue('email')).')');
 				}
 			}
 		}
@@ -1141,7 +1145,7 @@ class users_admin_ui extends e_admin_ui
 			$user = e107::getUser();
 			
 			// TODO - lan
-			$mes->addSuccess('Successfully logged in as '.$sysuser->getName().' <a href="'.e_ADMIN_ABS.'users.php?mode=main&amp;action=logoutas&amp;e-token='.defset('e_TOKEN').'">[logout]</a>')
+			$mes->addSuccess('Successfully logged in as '.e107::getParser()->attributeValue($sysuser->getName()).' <a href="'.e_ADMIN_ABS.'users.php?mode=main&amp;action=logoutas&amp;e-token='.defset('e_TOKEN').'">[logout]</a>')
 				->addSuccess('Please, <a href="'.SITEURL.'" rel="external">Leave Admin</a> to browse the system as this user. Use &quot;Logout&quot; option in Administration to end front-end session');
 			
 			$search = array('--UID--', '--NAME--', '--EMAIL--', '--ADMIN_UID--', '--ADMIN_NAME--', '--ADMIN_EMAIL--');
@@ -1181,7 +1185,7 @@ class users_admin_ui extends e_admin_ui
 	  	if(e107::getUser()->logoutAs() && $sysuser && $sysuser->getId())
 	  	{
 	  		 // TODO - lan
-			e107::getMessage()->addSuccess('Successfully logged out from '.$sysuser->getName().' ('.$sysuser->getValue('email').') account', 'default', true);
+			e107::getMessage()->addSuccess('Successfully logged out from '.e107::getParser()->attributeValue($sysuser->getName()).' ('.e107::getParser()->attributeValue($sysuser->getValue('email')).') account', 'default', true);
 			
 			$search = array('--UID--', '--NAME--', '--EMAIL--', '--ADMIN_UID--', '--ADMIN_NAME--', '--ADMIN_EMAIL--');
 			$replace = array($sysuser->getId(), $sysuser->getName(), $sysuser->getValue('email'), $user->getId(), $user->getName(), $user->getValue('email'));
@@ -1227,7 +1231,7 @@ class users_admin_ui extends e_admin_ui
 			$target = $user->getEmulatedUser();
 
 			// TODO - lan
-			$mes->addSuccess('Now emulating the permissions of <strong>'.$target->getName().'</strong>. Your identity is unchanged.', 'default', true);
+			$mes->addSuccess('Now emulating the permissions of <strong>'.e107::getParser()->attributeValue($target->getName()).'</strong>. Your identity is unchanged.', 'default', true);
 
 			$search = array('--UID--', '--NAME--', '--EMAIL--', '--ADMIN_UID--', '--ADMIN_NAME--', '--ADMIN_EMAIL--');
 			$replace = array($target->getId(), $target->getName(), $target->get('user_email'), $user->getId(), $user->getName(), $user->get('user_email'));
@@ -1268,7 +1272,7 @@ class users_admin_ui extends e_admin_ui
 		if($user->stopEmulation())
 		{
 			// TODO - lan
-			e107::getMessage()->addSuccess('Stopped emulating the permissions of <strong>'.$target->getName().'</strong>.', 'default', true);
+			e107::getMessage()->addSuccess('Stopped emulating the permissions of <strong>'.e107::getParser()->attributeValue($target->getName()).'</strong>.', 'default', true);
 
 			$search = array('--UID--', '--NAME--', '--EMAIL--', '--ADMIN_UID--', '--ADMIN_NAME--', '--ADMIN_EMAIL--');
 			$replace = array($target->getId(), $target->getName(), $target->get('user_email'), $user->getId(), $user->getName(), $user->get('user_email'));
@@ -1297,7 +1301,7 @@ class users_admin_ui extends e_admin_ui
 			$uid = (int) $_POST['userid'];
 			e107::getSession()->set('copyperms',$uid);
 			$user = e107::user($uid);
-			e107::getMessage()->addSuccess("Copied permissions of <strong>".$user['user_name']."</strong> to clipboard.", 'default', true);;
+			e107::getMessage()->addSuccess("Copied permissions of <strong>".e107::getParser()->attributeValue($user['user_name'])."</strong> to clipboard.", 'default', true);;
 		}
 
 		$this->redirect('list', 'main', false);
@@ -1329,7 +1333,7 @@ class users_admin_ui extends e_admin_ui
 
 				$name = $sysuser->getName();
 
-			e107::getMessage()->addSuccess("Copied permissions from <strong>".$user['user_name']."</strong> to <strong>$name</strong>.", 'default', true);;
+			e107::getMessage()->addSuccess("Copied permissions from <strong>".e107::getParser()->attributeValue($user['user_name'])."</strong> to <strong>".e107::getParser()->attributeValue($name)."</strong>.", 'default', true);;
 		}
 
 		$this->redirect('list', 'main', false);
@@ -1367,7 +1371,7 @@ class users_admin_ui extends e_admin_ui
 			return false;
 		}
 
-		$trigger = explode('__', $batch_trigger);
+		$trigger = $this->batchTriggerSegments($batch_trigger);
 		$type = $trigger[0];
 
 		// The export batch reads.
@@ -1388,7 +1392,7 @@ class users_admin_ui extends e_admin_ui
 		}
 
 		$isTyped = $this->isTypedBatchTrigger($type);
-		$field = $isTyped ? varset($trigger[1], '') : $type;
+		$field = $this->batchTriggerField($trigger);
 
 		if(!$this->isBatchField($field))
 		{
@@ -1400,14 +1404,37 @@ class users_admin_ui extends e_admin_ui
 			return $this->refusesClassBatch($type, varset($trigger[$isTyped ? 2 : 1], ''));
 		}
 
+		if($field === 'user_ban')
+		{
+			return $this->refusesStatusBatch($trigger);
+		}
+
 		return ($field === 'user_admin' || $field === 'user_perms') && !$this->canGrantAdmin();
 	}
 
 	/**
-	 * Whether a user_class batch writes or withdraws a class {@see users_admin_ui::checkAllowed()} bars.
+	 * Whether a user moderator, who writes the status without the editor, posted a status batch the batch menu does not offer.
 	 *
-	 * @param string $type leading segment of the posted batch trigger
-	 * @param string $named the segment of the trigger that names a class, if it has one
+	 * @param array $trigger segments of the posted batch trigger
+	 * @return bool true when the batch must not run
+	 */
+	private function refusesStatusBatch(array $trigger)
+	{
+		if(parent::hasListWriteAccess('user_ban'))
+		{
+			return false;
+		}
+
+		$offered = array_map('strval', array_keys($this->getUI()->user_ban('', 'batch')));
+
+		return count($trigger) !== 2 || $trigger[0] !== 'user_ban' || !in_array($trigger[1], $offered, true);
+	}
+
+	/**
+	 * Whether a user_class batch writes a class {@see users_admin_ui::refusesAddedClasses()} refuses, or withdraws one {@see users_admin_ui::checkAllowed()} bars, or writes anything but the class list it names.
+	 *
+	 * @param string $type the batch command, as {@see e_admin_controller_ui::batchTriggerSegments()} gives it
+	 * @param string $named the segment of the trigger that names a class, as stored, if it has one
 	 * @return bool true when the batch must not run
 	 */
 	private function refusesClassBatch($type, $named)
@@ -1417,7 +1444,15 @@ class users_admin_ui extends e_admin_ui
 			return false;
 		}
 
-		if($this->refusesClasses($this->classIdsIn($named)))
+		if(in_array($type, array('bool', 'boolreverse', 'sefgen'), true) || !$this->isClassList($named))
+		{
+			return true;
+		}
+
+		$named = $this->classIdsIn($named);
+		$withdraws = in_array($type, array('deattach', 'ucremove'), true);
+
+		if($withdraws ? $this->refusesClasses($named) : $this->refusesAddedClasses($named))
 		{
 			return true;
 		}
@@ -1425,6 +1460,17 @@ class users_admin_ui extends e_admin_ui
 		$attaches = array('attach', 'deattach', 'ucadd', 'ucremove');
 
 		return !in_array($type, $attaches, true) && $this->refusesClasses($this->selectedClassIds());
+	}
+
+	/**
+	 * Whether a value is a comma-separated list of class ids, or empty: the one shape user_class is stored in.
+	 *
+	 * @param mixed $value
+	 * @return bool
+	 */
+	private function isClassList($value)
+	{
+		return is_scalar($value) && preg_match('/\A(\d+(,\d+)*)?\z/', (string) $value) === 1;
 	}
 
 	/**
@@ -1452,7 +1498,7 @@ class users_admin_ui extends e_admin_ui
 	}
 
 	/**
-	 * Whether every class the posted list adds or drops answers to {@see users_admin_ui::checkAllowed()}.
+	 * Whether the posted list adds a class {@see users_admin_ui::refusesAddedClasses()} refuses, or drops one {@see users_admin_ui::checkAllowed()} bars.
 	 *
 	 * @param string|array $posted
 	 * @param string|array $stored
@@ -1463,7 +1509,18 @@ class users_admin_ui extends e_admin_ui
 		$posted = $this->classIdsIn($posted);
 		$stored = $this->classIdsIn($stored);
 
-		return $this->refusesClasses(array_diff($posted, $stored) + array_diff($stored, $posted));
+		return $this->refusesAddedClasses(array_diff($posted, $stored)) || $this->refusesClasses(array_diff($stored, $posted));
+	}
+
+	/**
+	 * Whether any of these classes, given to an account, is one no account may hold or the caller may not assign.
+	 *
+	 * @param array $classes class ids
+	 * @return bool
+	 */
+	private function refusesAddedClasses($classes)
+	{
+		return $classes !== e107::getUserClass()->classesTakingMembers($classes) || $this->refusesClasses($classes);
 	}
 
 	/**
@@ -1667,15 +1724,15 @@ class users_admin_ui extends e_admin_ui
 
 	/**
 	 * The export batch reads rather than writes, so the administrator rule stands aside for it;
-	 * what it writes out is narrowed instead, because e107Xml::e107Export() otherwise streams
-	 * every column of the row, the password hash and the session key included.
+	 * what it writes out is narrowed instead, because {@see xmlClass::e107Export()} otherwise streams
+	 * every column of the row, the password hashes and the session key included.
 	 *
 	 * @param array $selected
 	 * @return void
 	 */
 	protected function handleListExportBatch($selected)
 	{
-		$this->getTreeModel()->setParam('export_exclude', array('user_password', 'user_sess'));
+		$this->getTreeModel()->setParam('export_exclude', array('user_password', 'user_sess', 'user_prefs' => array('email_password')));
 
 		parent::handleListExportBatch($selected);
 	}
@@ -1719,7 +1776,7 @@ class users_admin_ui extends e_admin_ui
 				$vars = array('x'=>$sysuser->getId(), 'y'=>$sysuser->getName(), 'z'=>$sysuser->getValue('email'));
 
 				e107::getLog()->add('USET_09',$tp->lanVars(USRLAN_165, $vars), E_LOG_INFORMATIVE);
-				$mes->addSuccess($sysuser->getName()." (".$sysuser->getValue('email').") ".USRLAN_6);
+				$mes->addSuccess(e107::getParser()->attributeValue($sysuser->getName())." (".e107::getParser()->attributeValue($sysuser->getValue('email')).") ".USRLAN_6);
 				$this->getTreeModel()->loadBatch(true);
 			}
 			else
@@ -1789,7 +1846,7 @@ class users_admin_ui extends e_admin_ui
 		//	e107::getLog()->add('USET_08', $lan, E_LOG_INFORMATIVE);
 		//	$mes->addSuccess($lan);
 			$rplc_from = array('[x]', '[y]', '[z]');
-			$rplc_to = array($sysuser->getId(), $sysuser->getName(), $sysuser->getValue('email'));
+			$rplc_to = array($sysuser->getId(), e107::getParser()->attributeValue($sysuser->getName()), e107::getParser()->attributeValue($sysuser->getValue('email')));
 			$message = str_replace($rplc_from, $rplc_to, USRLAN_228);
 			$message = e107::getParser()->toHTML($message,true);
 			$mes->addWarning($message);
@@ -1816,7 +1873,7 @@ class users_admin_ui extends e_admin_ui
 			->appendBody($prm->renderSubmitButtons())
 			->appendBody($frm->close());
 		
-		$this->addTitle(str_replace(array('[x]', '[y]'), array($sysuser->getName(), $sysuser->getValue('email')), USRLAN_230));
+		$this->addTitle(str_replace(array('[x]', '[y]'), array(e107::getParser()->attributeValue($sysuser->getName()), e107::getParser()->attributeValue($sysuser->getValue('email'))), USRLAN_230));
 	}
 	
 	protected function checkAllowed($class_id) // check userclass change is permitted.
@@ -1990,7 +2047,7 @@ class users_admin_ui extends e_admin_ui
 			}
 			e107::getLog()->add('USET_14', str_replace(array('[x]','[y]'), array($userid, $svar), UCSLAN_11), E_LOG_INFORMATIVE);
 
-            $mes->addSuccess(nl2br($message));
+            $mes->addSuccess(nl2br(e107::getParser()->attributeValue($message)));
 		}
 		else
 		{
@@ -2034,7 +2091,7 @@ class users_admin_ui extends e_admin_ui
 		$userid = $this->getId();
 		$frm = e107::getForm();
 		
-		$caption = UCSLAN_6." <b>".$sysuser->getName().' - '.$sysuser->getValue('email')."</b> (".$sysuser->getClassList(true).")";
+		$caption = UCSLAN_6." <b>".e107::getParser()->attributeValue($sysuser->getName()).' - '.e107::getParser()->attributeValue($sysuser->getValue('email'))."</b> (".$sysuser->getClassList(true).")";
 		$this->addTitle($caption);
 		
 		$text = "	<div>
@@ -2089,7 +2146,7 @@ class users_admin_ui extends e_admin_ui
 	 */
 	protected function resendActivation($id, $lfile = '')
 	{
-
+		$id = intval($id);
 		$sysuser = e107::getSystemUser($id, false);
 		$key = $sysuser->getValue('sess');
 		$mes = e107::getMessage();
@@ -2100,10 +2157,12 @@ class users_admin_ui extends e_admin_ui
 			return false;
 		}
 
-		if(!$key || !$sysuser->getValue('ban'))
+		$pending = $this->awaitsActivation($sysuser);
+
+		if(!$key || !$pending)
 		{
-			$mes->addError(USRLAN_232);
-			$mes->addDebug("key: ".$key." ban: ".$sysuser->getValue('ban'));
+			$mes->addError($pending ? USRLAN_232 : defset('USRLAN_RESEND_NOT_PENDING', "No activation email was sent, because this account is not awaiting activation."));
+			$mes->addDebug((e107::getUser()->isMainAdmin() ? "key: ".$key." " : '')."ban: ".$sysuser->getValue('ban'));
 			return false;
 		}
 		
@@ -2128,10 +2187,6 @@ class users_admin_ui extends e_admin_ui
 		}
 		if(!$lan) $lan = e_LANGUAGE;
 		
-		// FIXME switch to e107::getUrl()->create(), use email content templates
-		$return_address = e_user_model::activationUrl(SITEURL, $sysuser->getId(), $key);
-	//	$message = LAN_EMAIL_01." ".$sysuser->getName()."\n\n".LAN_SIGNUP_24." ".SITENAME.".\n".LAN_SIGNUP_21."\n\n";
-	//	$message .= "<a href='".$return_address."'>".$return_address."</a>";
 		
 
 		$userInfo = array(
@@ -2167,13 +2222,22 @@ class users_admin_ui extends e_admin_ui
 			$vars = array('x'=> $sysuser->getId(), 'y'=>$sysuser->getName(), 'z'=> $sysuser->getValue('email'));
 			$message = e107::getParser()->lanVars(USRLAN_167,$vars);
 			e107::getLog()->add('USET_11', $message, E_LOG_INFORMATIVE);
-			$mes->addSuccess(USRLAN_140.": <a href='mailto:".$sysuser->getValue('email')."?body=".$return_address."' title=\"".LAN_USER_60."\" >".$sysuser->getName()." (".$sysuser->getValue('email').")</a> ({$lan}) ");
+			$mes->addSuccess(USRLAN_140.": <a href='mailto:".e107::getParser()->attributeValue($sysuser->getValue('email'))."' title=\"".LAN_USER_60."\" >".e107::getParser()->attributeValue($sysuser->getName())." (".e107::getParser()->attributeValue($sysuser->getValue('email')).")</a> ({$lan}) ");
 		}
 		else
 		{
-			$mes->addError(USRLAN_141.": ".$sysuser->getName().' ('.$sysuser->getValue('email').')');
+			$mes->addError(USRLAN_141.": ".e107::getParser()->attributeValue($sysuser->getName()).' ('.e107::getParser()->attributeValue($sysuser->getValue('email')).')');
 		}
 		return $check;
+	}
+
+	/**
+	 * @param e_system_user $sysuser
+	 * @return bool whether the account awaits activation, the one state an activation link can complete
+	 */
+	private function awaitsActivation($sysuser)
+	{
+		return (int) $sysuser->getValue('ban') === 2;
 	}
 
 	/**
@@ -2227,11 +2291,11 @@ class users_admin_ui extends e_admin_ui
 		if($result)
 		{
 			$this->setParam('testSucces', $result);
-			$mes->addSuccess($email.' - '.USRLAN_233);
+			$mes->addSuccess(e107::getParser()->attributeValue($email).' - '.USRLAN_233);
 		}
 		else
 		{
-			$mes->addError($email.' - '.USRLAN_234, 'default', true); // Invalid.
+			$mes->addError(e107::getParser()->attributeValue($email).' - '.USRLAN_234, 'default', true); // Invalid.
 			$this->redirect('list', 'main', true);
 		}
 
@@ -2253,12 +2317,14 @@ class users_admin_ui extends e_admin_ui
 		$email = $sysuser->getValue('email');
 		$frm = e107::getForm();
 		
-		$caption = str_replace('[x]', $email, USRLAN_119);
+		$caption = str_replace('[x]', e107::getParser()->attributeValue($email), USRLAN_119);
 		$this->addTitle($caption);
 		
 		$text = "<a href='".e_REQUEST_HTTP."?mode=main&amp;action=list'>".LAN_BACK."</a>";
 		$text .= '<pre>'.htmlspecialchars($this->getParam('testSucces')).'</pre>';
-		$text .= "	<div>
+		if($this->awaitsActivation($sysuser))
+		{
+			$text .= "	<div>
 					<form method='post' action='".e_REQUEST_HTTP."?mode=main&amp;action=list'>
 					<fieldset id='core-user-testemail'>
 						<div class='buttons-bar center'>
@@ -2270,6 +2336,7 @@ class users_admin_ui extends e_admin_ui
 					</fieldset>
 					</form>
 					</div>";
+		}
 
 		$response->appendBody($text);
 	}
@@ -2311,6 +2378,7 @@ class users_admin_ui extends e_admin_ui
 			return;
 		}
 
+		$userid = intval($userid);
 		$sysuser = e107::getSystemUser($userid, false);
 		
 		if(!$sysuser->getId())
@@ -2446,7 +2514,7 @@ class users_admin_ui extends e_admin_ui
 			if($this->canGrantAdmin())
 			{
 				$allData['data']['user_admin'] = 1;
-				$allData['data']['user_perms'] = e_userperms::serializePerms($_POST['perms'], e107::getUser()->isMainAdmin(), e107::getParser());
+				$allData['data']['user_perms'] = e107::getUserPerms()->serializeDefinedPerms((array) $_POST['perms'], e107::getUser()->isMainAdmin(), e107::getParser());
 			}
 			else
 			{
@@ -2459,7 +2527,10 @@ class users_admin_ui extends e_admin_ui
 		$user_data['user_password'] = $userMethods->HashPassword($savePassword, $user_data['user_loginname']);
 		$user_data['user_join'] = time();
 
-		e107::getMessage()->addDebug("Password Hash: ".$user_data['user_password']);
+		if(e107::getUser()->isMainAdmin())
+		{
+			e107::getMessage()->addDebug("Password Hash: ".$user_data['user_password']);
+		}
 		
 		if ($userMethods->needEmailPassword())
 		{
@@ -2635,7 +2706,7 @@ class users_admin_ui extends e_admin_ui
 
 		if (!isset ($user_data['user_class']))
 		{
-			$initial = $this->classIdsIn(varset($pref['initial_user_classes'])) + array(e_UC_MEMBER => e_UC_MEMBER);
+			$initial = $this->classIdsIn(e107::getUserClass()->classesTakingMembers(varset($pref['initial_user_classes']))) + array(e_UC_MEMBER => e_UC_MEMBER);
 			$user_data['user_class'] = implode(',', $initial);
 		}
 
@@ -3098,14 +3169,14 @@ class users_admin_ui extends e_admin_ui
 				if(!self::builderUpdateArrayForm($sql2, 'user', $updateQry, 'user_id', (int) $row['user_id'], 1))
 				{
 
-					e107::getMessage()->addError("Error updating user's password. #".$row['user_id']." : ".$row['user_email']);
+					e107::getMessage()->addError("Error updating user's password. #".$row['user_id']." : ".e107::getParser()->attributeValue($row['user_email']));
 					e107::getMessage()->addDebug(print_a($updateQry,true));
 
 				//	break;
 				}
 				else
 				{
-					e107::getMessage()->addInfo("Updated ".$row['user_id']." : ".$row['user_email']);
+					e107::getMessage()->addInfo("Updated ".$row['user_id']." : ".e107::getParser()->attributeValue($row['user_email']));
 				}
 
 
@@ -3309,7 +3380,12 @@ class users_admin_form_ui extends e_admin_form_ui
 				$hide = $this->checkbox('hide['.$field.']', 1, $ticked, UE_LAN_HIDE);
 			}
 
-			return e107::getUserExt()->user_extended_edit($extData[$field],$curval).$hide;
+			$userExt = e107::getUserExt();
+			$model = $controller->getModel();
+			$text = in_array((int) $extData[$field]['user_extended_struct_type'], array(EUF_TEXT, EUF_TEXTAREA, EUF_RICHTEXTAREA), true);
+			$value = $text ? $model->get($field, '') : $curval;
+
+			return $userExt->user_extended_edit($extData[$field], $value).$hide;
 
 		//	return print_a($att,true);
 		}
@@ -3436,6 +3512,7 @@ class users_admin_form_ui extends e_admin_form_ui
 
 
 		$opts = array();
+		$mayEdit = $this->getController()->getDispatcher()->hasRouteAccess('main/edit');
 
 
 
@@ -3443,7 +3520,10 @@ class users_admin_form_ui extends e_admin_form_ui
 		{
 			// disabled user info <option value='userinfo'>".USRLAN_80."</option>
 		//	$text .= "<option value='usersettings'>".LAN_EDIT."</option>";
-			$opts['usersettings'] = LAN_EDIT;
+			if($mayEdit)
+			{
+				$opts['usersettings'] = LAN_EDIT;
+			}
 
 
 
@@ -3455,12 +3535,12 @@ class users_admin_form_ui extends e_admin_form_ui
 				if(e107::getUser()->getSessionDataAs() == $row['user_id'])
 				{
 		//		    $text .= "<option value='logoutas'>".sprintf(USRLAN_AS_2, $row['user_name'])."</option>";
-				    $opts['logoutas'] = e107::getParser()->lanVars(USRLAN_AS_2, $row['user_name']);
+				    $opts['logoutas'] = e107::getParser()->lanVars(USRLAN_AS_2, e107::getParser()->attributeValue($row['user_name']));
 				}
 				else
 				{
 		//		    $text .= "<option value='loginas'>".sprintf(USRLAN_AS_1, $row['user_name'])."</option>";
-				    $opts['loginas'] = e107::getParser()->lanVars(USRLAN_AS_1, $row['user_name']);
+				    $opts['loginas'] = e107::getParser()->lanVars(USRLAN_AS_1, e107::getParser()->attributeValue($row['user_name']));
 				}
 			}
 			switch ($row['user_ban'])
@@ -3520,7 +3600,7 @@ class users_admin_form_ui extends e_admin_form_ui
 						// To offer emulation of non-admin users too, also add
 						// $opts['emulate'] in the !$user_admin branch above and
 						// remove the isAdmin() check in e_user::_getEmulationTarget().
-						$opts['emulate'] = e107::getParser()->lanVars(USRLAN_EMU_1, $row['user_name']);
+						$opts['emulate'] = e107::getParser()->lanVars(USRLAN_EMU_1, e107::getParser()->attributeValue($row['user_name']));
 
 						if(e107::getSession()->get('copyperms'))
 						{
@@ -3537,7 +3617,7 @@ class users_admin_form_ui extends e_admin_form_ui
 					$opts['unadmin']     = USRLAN_34;
 				}
 		}
-		elseif(USERID ===  $user_id ||  $user_id > USERID)
+		elseif($mayEdit && (USERID ===  $user_id ||  $user_id > USERID))
 		{
 			$opts['usersettings'] = LAN_EDIT;
 		}

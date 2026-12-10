@@ -12,6 +12,7 @@
 */
 
 use e107\Database\SqlFragment;
+use e107\Http\Request;
 use e107\Media\RestrictedMedia;
 
 if(!empty($_GET['action']) && $_GET['action'] === 'dialog')
@@ -24,11 +25,13 @@ if (!defined('e107_INIT'))
 	require_once(__DIR__.'/../class2.php');
 }
 
-$action = varset($_GET['action']);
 $route = new e_admin_request();
-$dialogSearch = e_AJAX_REQUEST && isset($_GET['search']) && $route->getMode() === 'main' && $route->getAction() === $action
+$mode = $route->getMode();
+$action = $route->getAction();
+$dialog = $action === 'dialog' && ($mode === 'main' || $mode === 'dialog') && !e_AJAX_REQUEST;
+$dialogSearch = e_AJAX_REQUEST && isset($_GET['search']) && $mode === 'main'
 	&& in_array($action, array('image2', 'video', 'audio', 'glyph', 'icon', 'youtube'), true);
-$allowed = ($action === 'dialog' || $dialogSearch) ? ADMIN : getperms($action === 'youtube' ? 'A|A1' : 'A');
+$allowed = ($dialog || $dialogSearch) ? ADMIN : getperms('A');
 
 if(!$allowed)
 {
@@ -76,7 +79,7 @@ e107::coreLan('image', true);
 
 
 
-if(e_AJAX_REQUEST && (vartrue($_GET['action']) === 'nav')) //XXX Doesn't work correctly inside the class for some reason
+if(e_AJAX_REQUEST && $action === 'nav')
 {
 	define('e_IFRAME',true);
 
@@ -147,7 +150,46 @@ class media_admin extends e_admin_dispatcher
 
 
 	protected $perm = array(
-		'main/import' => 'A|A1'
+		'main/grid'     => 'A',
+		'main/list'     => 'A',
+		'main/create'   => 'A',
+		'main/edit'     => 'A',
+		'main/delete'   => 'A',
+		'main/inline'   => 'A',
+		'main/filter'   => 'A',
+		'main/prefs'    => 'A',
+		'main/avatar'   => 'A',
+		'main/import'   => 'A|A1',
+		'main/sort'     => '0',
+		'main/dialog'   => null,
+		'main/nav'      => null,
+		'main/image2'   => null,
+		'main/video'    => null,
+		'main/audio'    => null,
+		'main/glyph'    => null,
+		'main/icon'     => null,
+		'main/youtube'  => null,
+		'dialog/dialog' => null,
+		'dialog/list'   => '0',
+		'dialog/grid'   => '0',
+		'dialog/create' => '0',
+		'dialog/edit'   => '0',
+		'dialog/inline' => '0',
+		'dialog/filter' => '0',
+		'dialog/import' => '0',
+		'dialog/avatar' => '0',
+		'dialog/nav'    => '0',
+		'dialog/prefs'  => '0',
+		'dialog/sort'   => '0',
+		'cat/list'      => 'A',
+		'cat/grid'      => 'A',
+		'cat/create'    => 'A',
+		'cat/edit'      => 'A',
+		'cat/delete'    => 'A',
+		'cat/inline'    => 'A',
+		'cat/filter'    => 'A',
+		'cat/prefs'     => '0',
+		'cat/sort'      => '0',
 	);
 
 
@@ -1456,8 +1498,8 @@ class media_admin_ui extends e_admin_ui
 		$cat = $this->getQuery('for');		
 		$file	= (preg_match('/_file(_[\d]{1,2})?$/',$cat)) ? true : false;
 		$mes = e107::getMessage();
-		$mes->addDebug('For:' .$cat);
-		$mes->addDebug('Bbcode: ' .$this->getQuery('bbcode'));
+		$mes->addDebug('For:' .e107::getParser()->attributeValue($cat));
+		$mes->addDebug('Bbcode: ' .e107::getParser()->attributeValue($this->getQuery('bbcode')));
 
 		$video = $this->getQuery('video');
 
@@ -1532,7 +1574,7 @@ class media_admin_ui extends e_admin_ui
 
 		// if 'for' has no value, files are placed in /temp and not added to the db.
 
-		$maxFileSize = e107::pref('core', 'upload_maxfilesize');
+		$maxFileSize = e107::getParser()->attributeValue(e107::pref('core', 'upload_maxfilesize'));
 
 		if(empty($maxFileSize))
 		{
@@ -1542,7 +1584,7 @@ class media_admin_ui extends e_admin_ui
 		$token = defined('e_TOKEN') ? '&amp;e-token='.e_TOKEN : '';
 
 		$text = '<h4>' .IMALAN_145. '</h4>';
-		$text .= '<div id="uploader" data-max-size="'.str_replace('M','mb',$maxFileSize).'" rel="'.e_JS.'plupload/upload.php?for='.$this->getQuery('for').'&amp;path='.$this->getQuery('path').$token.'">
+		$text .= '<div id="uploader" data-max-size="'.str_replace('M','mb',$maxFileSize).'" rel="'.e_JS.'plupload/upload.php?for='.rawurlencode((string) $this->getQuery('for')).'&amp;path='.rawurlencode((string) $this->getQuery('path')).$token.'">
 	        <p>'.IMALAN_146.'</p>
 		</div>';
 	    $text .= '<hr />';
@@ -1928,7 +1970,7 @@ class media_admin_ui extends e_admin_ui
 		{
 			$text = "<div class='buttons-bar' style='display:none;text-align:right;padding-right:15px;'>
 			
-			<button id='etrigger-submit' style='display:none' type='submit' data-modal-submit-class='btn-danger' class=' submit e-media-select-file-none e-dialog-close' data-target-label='' data-bbcode='".$options['bbcode']."' data-target='".$this->getQuery('tagid')."' name='reset_value' value='reset'  >
+			<button id='etrigger-submit' style='display:none' type='submit' data-modal-submit-class='btn-danger' class=' submit e-media-select-file-none e-dialog-close' data-target-label='' data-bbcode='".e107::getParser()->attributeValue($options['bbcode'])."' data-target='".e107::getParser()->attributeValue($this->getQuery('tagid'))."' name='reset_value' value='reset'  >
 			<span>".LAN_CLEAR. '</span>
 			</button>
 		
@@ -1943,7 +1985,7 @@ class media_admin_ui extends e_admin_ui
 		// Tinymce will remove the 'display:none' when loaded.
 		$text = "<div id='media-manager-submit-buttons' class='buttons-bar' style='text-align:right;padding-right:15px;display:none;'>
 			
-			<button id='etrigger-submit' type='submit' class='btn btn-success submit e-dialog-save e-dialog-close' data-bbcode='".$options['bbcode']."' data-target='".$this->getQuery('tagid')."' name='save_image' value='Save it'  >
+			<button id='etrigger-submit' type='submit' class='btn btn-success submit e-dialog-save e-dialog-close' data-bbcode='".e107::getParser()->attributeValue($options['bbcode'])."' data-target='".e107::getParser()->attributeValue($this->getQuery('tagid'))."' name='save_image' value='Save it'  >
 			<span>".LAN_SAVE."</span>
 			</button>
 			<button type='submit' class=' btn btn-default btn-secondary submit e-dialog-close e-dialog-cancel' name='cancel_image' value='Cancel'  data-close='true'>
@@ -2696,12 +2738,9 @@ class media_admin_ui extends e_admin_ui
 
 		if(!empty($_POST['upload_remote_url']))
 		{
-			$fileName = basename($_POST['upload_url']);
-
-			if(strpos($fileName,'?')!==false)
-			{
-				list($fileName,$bla) = explode('?', $fileName);
-			}
+			$url = preg_match('#^(https?)(://.+)$#is', trim(Request::getStringParam($_POST, 'upload_url')), $match) ? strtolower($match[1]).$match[2] : '';
+			$fileName = basename((string) parse_url($url, PHP_URL_PATH));
+			$refused = defset('IMALAN_190', "Importing of this file-type is not allowed.");
 
 			$uploadCaption = !empty($_POST['upload_caption']) ? $tp->filter($_POST['upload_caption']) : '';
 			$fileName = str_replace(array('%','+'),'',$fileName);
@@ -2709,14 +2748,28 @@ class media_admin_ui extends e_admin_ui
 			// remove script extensions.
 			if(substr($fileName,-4) === '.php' || substr($fileName,-4) === '.htm' || substr($fileName,-5) === '.html' || substr($fileName,-4) === '.asp')
 			{
-				$fileName = empty($uploadCaption) ? str_replace(array('.php', '.html', '.asp', '.htm'),'',$fileName). '_' .time() : eHelper::dasherize(strtolower($uploadCaption));
+				$fileName = empty($uploadCaption) ? str_replace(array('.php', '.html', '.asp', '.htm'),'',$fileName). '_' .time() : basename(eHelper::dasherize(strtolower($uploadCaption)));
 			}
 
-			if(!$fl->isAllowedType($_POST['upload_url']))
+			$staged = 'remote_'.md5($url.'.'.microtime()).'.tmp';
+
+			if($url === '')
 			{
-				$mes->addError(defset('IMALAN_190', "Importing of this file-type is not allowed."));
+				$mes->addError(IMALAN_176);
 			}
-			elseif(!$fl->getRemoteFile($tp->filter($_POST['upload_url'], 'url'), $fileName, 'import'))
+			elseif(!$fl->isAllowedType($url))
+			{
+				$mes->addError($refused);
+			}
+			elseif(!$fl->getRemoteFile($tp->filter($url, 'url'), $staged))
+			{
+				$mes->addError(IMALAN_176);
+			}
+			elseif(!$fl->isAllowedType(e_TEMP.$staged, e_IMPORT.$fileName) || !$fl->isClean(e_TEMP.$staged, e_IMPORT.$fileName))
+			{
+				$mes->addError($refused);
+			}
+			elseif(!rename(e_TEMP.$staged, e_IMPORT.$fileName))
 			{
 				$mes->addError(IMALAN_176);
 			}
@@ -2725,6 +2778,8 @@ class media_admin_ui extends e_admin_ui
  			    $data = array('media_caption' => $uploadCaption);
 				e107::getMedia()->importFile($fileName,$cat, null, $data);
 			}
+
+			@unlink(e_TEMP.$staged);
 		}
 	}
 
@@ -3440,9 +3495,9 @@ class media_admin_ui extends e_admin_ui
 				<td class='center'>".$this->preview($f)."</td>			
 				<td><a class='e-dialog' href='".$large."'>".$f['fname']. '</a></td>
 				<td>' .$frm->text('batch_import_name['.$c.']', (!empty($_POST['batch_import_name'][$c]) ? $tp->filter($_POST['batch_import_name'][$c]) : $default['title']))."</td>
-				<td><textarea name='batch_import_diz[".$c."]' rows='3' cols='50'>". (!empty($_POST['batch_import_diz'][$c]) ? $tp->filter($_POST['batch_import_diz'][$c]) : $default['description'])."</textarea></td>
+				<td><textarea name='batch_import_diz[".$c."]' rows='3' cols='50'>". (!empty($_POST['batch_import_diz'][$c]) ? $tp->filter($_POST['batch_import_diz'][$c]) : $this->sidecarText($default['description']))."</textarea></td>
 			
-				<td><a href='mailto:".$default['authorEmail']."'>".$default['authorName']. '</a><br />' .$default['authorEmail']. '</td>
+				<td><a href='mailto:".$this->sidecarText($default['authorEmail'])."'>".$this->sidecarText($default['authorName']). '</a><br />' .$this->sidecarText($default['authorEmail']). '</td>
 				<td>' .$f['mime']. '</td>
 				<td>' .$f['fsize']. '</td>
 				<td>' .e107::getDateConvert()->convert_date($f['modified'])."</td>
@@ -3491,6 +3546,17 @@ class media_admin_ui extends e_admin_ui
 	}
 
 
+
+	/**
+	 * Encodes what an import file's XML sidecar says for the import list, leaving each entity HTML5 knows, &apos; among them, as the browser read it before.
+	 *
+	 * @param string $value
+	 * @return string
+	 */
+	private function sidecarText($value)
+	{
+		return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8', false);
+	}
 
 	// Check for matching XML file name and if found, return data from it during import. 
 	function getFileXml($imgFile)
@@ -3817,10 +3883,12 @@ function avatar_usage_count($file, array $exceptUserIds = array())
 }
 
 
+$mediaAdmin = e107::getUser()->checkAdminPerms('A');
+
 /*
  * DELETE ALL UNUSED IMAGES - SHOW AVATAR SCREEN
  */
-if (isset($_POST['submit_show_deleteall']))
+if (isset($_POST['submit_show_deleteall']) && $mediaAdmin)
 {
 	$handle = opendir(e_AVATAR_UPLOAD);
 	$dirlist = array();
@@ -3866,7 +3934,7 @@ if (isset($_POST['submit_show_deleteall']))
 /*
  * DELETE ALL CHECKED BAD IMAGES - VALIDATE SCREEN
  */
-if (isset($_POST['submit_avdelete_multi']))
+if (isset($_POST['submit_avdelete_multi']) && $mediaAdmin)
 {
 	$avList = array();
 	$tmp = array();
@@ -3921,7 +3989,7 @@ if (isset($_POST['submit_avdelete_multi']))
 				->execute();
 		}
 
-		$mes->addSuccess(IMALAN_51.' <strong>'.implode(', ', $tmp).'</strong> '.IMALAN_28);
+		$mes->addSuccess(IMALAN_51.' <strong>'.e107::getParser()->attributeValue(implode(', ', $tmp)).'</strong> '.IMALAN_28);
 		e107::getLog()->add('IMALAN_03', implode('[!br!]', $avList));
 
 		unset($search_users);
@@ -3936,7 +4004,7 @@ if (isset($_POST['submit_avdelete_multi']))
 /*
  * CHECK AVATARS SCREEN
  */
-if (isset($_POST['check_avatar_sizes']))
+if (isset($_POST['check_avatar_sizes']) && $mediaAdmin)
 {
 	// Set up to track what we've done
 	//
@@ -4043,7 +4111,7 @@ if (isset($_POST['check_avatar_sizes']))
 						<input class='checkbox' type='checkbox' name='multiaction[]' id='avdelete-{$row['user_id']}' value='{$row['user_id']}' />
 					</td>
 					<td>
-						<label for='avdelete-{$row['user_id']}' title='".IMALAN_56."'>".IMALAN_51."</label> <a href='".$ulink."'>".$row['user_name']. '</a>
+						<label for='avdelete-{$row['user_id']}' title='".IMALAN_56."'>".IMALAN_51."</label> <a href='".$ulink."'>".e107::getParser()->attributeValue($row['user_name']). '</a>
 					</td>
 					<td>' .$sBadImage. '</td>
 					<td>' .$avname. '</td>

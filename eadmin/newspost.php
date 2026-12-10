@@ -63,15 +63,33 @@ class news_admin extends e_admin_dispatcher
 	//Route access. (equivalent of getperms() for each mode/action )
 	protected $perm = array(
 		'main/list'     => 'H|H0|H1|H2',
+		'main/grid'     => 'H|H0|H1|H2',
+		'main/filter'   => 'H|H0|H1|H2',
 		'main/create'   => 'H|H0',
 		'main/edit'     => 'H|H1', // edit button and inline editing in list mode.
+		'main/inline'   => 'H|H1',
 		'main/delete'   => 'H|H2', // delete button in list mode.
 		'cat/list'      => 'H',
+		'cat/grid'      => 'H',
+		'cat/filter'    => 'H',
 		'cat/create'    => 'H|H3|H4|H5',
 		'cat/edit'      => 'H|H4', // edit button and inline editing in list mode.
+		'cat/inline'    => 'H|H4',
+		'cat/sort'      => 'H|H4',
 		'cat/delete'    => 'H|H5', // delete button in list mode.
 		'main/prefs'    => '0',
-		'sub/list'      => 'N'
+		'main/sort'     => '0',
+		'main/submitted' => '0',
+		'cat/prefs'     => '0',
+		'sub/list'      => 'N',
+		'sub/grid'      => 'N',
+		'sub/filter'    => 'N',
+		'sub/delete'    => 'N',
+		'sub/create'    => '0',
+		'sub/edit'      => '0',
+		'sub/inline'    => '0',
+		'sub/prefs'     => '0',
+		'sub/sort'      => '0',
 	);
 
 
@@ -256,7 +274,7 @@ class news_sub_ui extends e_admin_ui
 
 			'submitnews_category' 		=> array('title'=> LAN_CATEGORY,		'type' => 'dropdown',			'width' => 'auto', 'thclass' => 'left', 'readonly'=>FALSE),		
 			'submitnews_description' 	=> array('title'=> LAN_DESCRIPTION,		'type' => 'textarea',			'width' => 'auto', 'thclass' => 'left','readParms' => 'expand=...&truncate=150&bb=1', 'readonly'=>TRUE),
-			'submitnews_name' 			=> array('title'=> LAN_AUTHOR,			'type' => 'text',			'width' => 'auto', 'thclass' => 'left', 'readonly'=>TRUE),
+			'submitnews_name' 			=> array('title'=> LAN_AUTHOR,			'type' => 'method',			'width' => 'auto', 'thclass' => 'left', 'readonly'=>TRUE),
        		'submitnews_ip' 			=> array('title'=> LAN_IP,			'type' => 'ip',			'width' => 'auto', 'thclass' => 'left', 'readonly'=>TRUE),
 			'submitnews_auth' 			=> array('title'=> " ",			'type' => 'text',			'width' => 'auto', 'thclass' => 'left', 'class'=> 'left', 'readParms'=>"link=1" ),
 			'options' 					=> array('title'=> LAN_OPTIONS,			'type' => "method",				'width' => '10%', 'forced'=>TRUE, 'thclass' => 'center last', 'class' => 'right')
@@ -302,9 +320,21 @@ class news_sub_ui extends e_admin_ui
 
 class news_sub_form_ui extends e_admin_form_ui
 {
-	
-	
-	
+	/**
+	 * @param string $curVal a guest's name as typed, or a member's display name as it was on submitting
+	 * @param string $mode
+	 * @return string|null
+	 */
+	public function submitnews_name($curVal, $mode)
+	{
+		if($mode === 'read')
+		{
+			return e107::getParser()->attributeValue($curVal);
+		}
+
+		return null;
+	}
+
 	function submitnews_title($cur,$val)
 	{
 		$tp = e107::getParser();
@@ -761,13 +791,25 @@ class news_admin_ui extends e_admin_ui
 		$this->clearCache();
 	}
 
+	/**
+	 * Clears the news caches after every batch from the list, as saving a single item does.
+	 */
+	protected function _handleListBatch($batch_trigger)
+	{
+		$result = parent::_handleListBatch($batch_trigger);
+		$this->clearCache();
+
+		return $result;
+	}
+
 	function clearCache()
 	{
 		$ecache = e107::getCache();
 		$ecache->clear("news.php"); //TODO change it to 'news_*' everywhere
 		$ecache->clear("news_", false, true); //NEW global news cache prefix
-		$ecache->clear("othernews"); //TODO change it to 'news_other' everywhere
-		$ecache->clear("othernews2"); //TODO change it to 'news_other2' everywhere
+		$ecache->clear("othernews", false, true); //TODO change it to 'news_other' everywhere
+		$ecache->clear("tagcloud", false, true);
+		$ecache->clear("sitelinks_");
 
 
 		//$ecache->clear("nq_news_"); - supported by cache::clear() now
@@ -1527,7 +1569,7 @@ class news_form_ui extends e_admin_form_ui
 			$row = $this->getController()->getListModel()->getData();
 			// $att = $this->getController()->getFieldAttr('news_author');
 		//	$att = array('readParms'=> array(['__idval']=>$row['user_id'idField=user_id&nameField=user_name');
-			return $row['user_name'];
+			return e107::getParser()->attributeValue($row['user_name']);
 		}
 
 
@@ -1541,8 +1583,9 @@ class news_form_ui extends e_admin_form_ui
 			$row = $sql->createQueryBuilder()
 				->select('user_name')->from('user')
 				->where('user_id', (int) $auth)->setMaxResults(1)->fetchRow();
-			$text .= "<input type='hidden' name='news_author' value='".$auth.chr(35).$row['user_name']."' />";
-			$text .= "<a target='_blank' href='".e107::getUrl()->create('user/profile/view', 'name='.$row['user_name'].'&id='.$auth)."'>".$row['user_name']."</a>";
+			$name = e107::getParser()->attributeValue($row['user_name']);
+			$text .= "<input type='hidden' name='news_author' value='".$auth.chr(35).$name."' />";
+			$text .= "<a target='_blank' href='".e107::getUrl()->create('user/profile/view', array('id' => $auth, 'name' => $row['user_name']))."'>".$name."</a>";
 		}
 		else // allow master admin to
 		{
@@ -1593,7 +1636,7 @@ class news_form_ui extends e_admin_form_ui
 					$sel = (USERID == $row['user_id']);
 				}
 
-				$username = $row['user_name'];
+				$username = e107::getParser()->attributeValue($row['user_name']);
 
 				if(!empty($row['user_admin']))
 				{
@@ -1601,7 +1644,7 @@ class news_form_ui extends e_admin_form_ui
 				}
 
 
-				$text .= $this->option($username, $row['user_id'].chr(35).$row['user_name'], $sel);
+				$text .= $this->option($username, $row['user_id'].chr(35).$row['user_name'], $sel, array('dataLabels' => true));
 			}
 
 			$text .= "</select>
@@ -1631,7 +1674,12 @@ class news_form_ui extends e_admin_form_ui
 		}
 
 
-		$curValExt = $this->getController()->getModel()->get('news_extended');
+		$model = $this->getController()->getModel();
+		$richTextBody = ($model->getPostedData('news_body') === null) ? $this->richTextValue($model->get('news_body')) : null;
+		$curVal = ($richTextBody === null) ? $curVal : html_entity_decode($richTextBody, ENT_QUOTES);
+		$curValExt = $model->get('news_extended');
+		$richTextExt = $this->richTextValue($curValExt);
+		$curValExt = ($richTextExt === null) ? $curValExt : $richTextExt;
 
 
 		$text = '<ul class="nav nav-tabs">

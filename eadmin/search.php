@@ -29,7 +29,6 @@ $e_userclass = new user_class();
 
 $query = explode('.', e_QUERY);
 
-$search_prefs = e107::getConfig('search')->getPref();
 
 
 
@@ -46,22 +45,13 @@ foreach(varset($pref['e_search_list'], array()) as $file)
 		continue;	
 	}
 	
-	if (is_readable(e_PLUGIN.$file."/e_search.php") && !isset($search_prefs['plug_handlers'][$file]))
-	{
-		$search_prefs['plug_handlers'][$file] = array('class' => 0, 'pre_title' => 1, 'pre_title_alt' => '', 'chars' => 150, 'results' => 10);
-		$save_search = TRUE;
-	}
-	if (is_readable(e_PLUGIN.$file.'/search/search_comments.php') && !isset($search_prefs['comments_handlers'][$file]))
-	{
-		include_once(e_PLUGIN.$file.'/search/search_comments.php');
-		$search_prefs['comments_handlers'][$file] = array('id' => $comments_type_id, 'class' => '0', 'dir' => $file);
-		unset($comments_type_id);
-		$save_search = TRUE;
-	}
+	e107::getPlugin()->manage_search('refresh', $file);
 	
 	
 
 }
+
+$search_prefs = e107::getConfig('search')->getPref();
 
 
 
@@ -210,8 +200,6 @@ if(empty($search_prefs['comments_handlers']))
 {
 	$search_prefs['comments_handlers'] = [];
 }
-
-$handlers_total = count($search_handlers) + count($search_prefs['plug_handlers']);
 
 if ($query[0] == 'settings')
 {
@@ -370,6 +358,43 @@ elseif ($query[0] == 'edit')
 }
 else
 {		// Default front page
+	$plugin_areas = array();
+	$searchConfigs = e107::getAddonConfig('e_search');
+
+	foreach($search_prefs['plug_handlers'] as $plug_dir => $active)
+	{
+		if(varset($searchConfigs[$plug_dir])) // v2.x
+		{
+			$plugin_areas[$plug_dir] = $searchConfigs[$plug_dir]['name'];
+		}
+		elseif(!class_exists($plug_dir.'_search', false) && e107::isInstalled($plug_dir) && is_readable(e_PLUGIN.$plug_dir."/e_search.php")) // v1.x
+		{
+			e107::getMessage()->addDebug("Including: ".$plug_dir."/e_search.php");
+			require(e_PLUGIN.$plug_dir."/e_search.php");
+
+			if(!empty($search_info[0]['qtype']))
+			{
+				$plugin_areas[$plug_dir] = $search_info[0]['qtype'];
+			}
+
+			unset($search_info);
+		}
+	}
+
+	$positions = array(count($search_handlers) + count($plugin_areas));
+
+	foreach($search_handlers as $key => $value)
+	{
+		$positions[] = (int) varset($search_prefs['core_handlers'][$key]['order']);
+	}
+
+	foreach($plugin_areas as $plug_dir => $title)
+	{
+		$positions[] = (int) varset($search_prefs['plug_handlers'][$plug_dir]['order']);
+	}
+
+	$handlers_total = max($positions);
+
 	$text = "
 		<form method='post' action='".e_SELF."'>
 			<fieldset id='core-search-configuration-main'>
@@ -416,41 +441,11 @@ else
 	}
 
 	
-	$searchConfigs = e107::getAddonConfig('e_search');
-
-	foreach ($search_prefs['plug_handlers'] as $plug_dir => $active)
+	foreach($plugin_areas as $plug_dir => $title)
 	{
-				
-		if(varset($searchConfigs[$plug_dir])) // v2.x 
-		{
-			$search_handlers[] = $searchConfigs[$plug_dir];	
-			$search_info[0]['qtype'] = $searchConfigs[$plug_dir]['name'];
-		}	
-		elseif(e107::isInstalled($plug_dir) && is_readable(e_PLUGIN.$plug_dir."/e_search.php")) // v1.x
-		{
-			e107::getMessage()->addDebug("Including: ".$plug_dir."/e_search.php");
-			require(e_PLUGIN.$plug_dir."/e_search.php");
-		}
-		else   // workaround for messy pref data.  Missing a plugin or file. 
-		{
-			continue;	
-		}
-		
-
-			
-		/*
-		if($obj = e107::getAddon($plug_dir,'e_search'))
-		{
-			$search_handlers[] = $obj->config();	
-			$ret = $obj->config();	
-			
-			$search_info[0]['qtype'] = $ret['name'];
-		}	
-		*/
-		
 		$text .= "
 						<tr>
-							<td>".$search_info[0]['qtype'] . "</td>
+							<td>".$title . "</td>
 							<td class='center'>".r_userclass("plug_handlers[".$plug_dir."][class]", $search_prefs['plug_handlers'][$plug_dir]['class'], "off", "public,guest,nobody,member,admin,classes")."</td>
 							<td class='center'>
 								<select name='plug_handlers[".$plug_dir."][order]' class='form-control input-small order'>
@@ -467,7 +462,6 @@ else
 							</td>
 						</tr>
 		";
-		unset($search_info);
 	}
 	//$sel = (isset($search_prefs['google']) && $search_prefs['google']) ? " checked='checked'" : "";
 

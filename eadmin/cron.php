@@ -381,6 +381,12 @@ class cron_admin_ui extends e_admin_ui
 
 			$new_data['cron_tab'] = implode(" ", $tab);
 
+			if(!preg_match('/^(?:\*|\d{1,2})(?:[ ,](?:\*|\d{1,2}))*$/', $new_data['cron_tab']))
+			{
+				e107::getMessage()->addError(LAN_CRON_SCHEDULE_REFUSED);
+				return false;
+			}
+
 			e107::getMessage()->addDebug("Cron Tab: ".$new_data['cron_tab']);
 			return $new_data;
 		}
@@ -666,7 +672,7 @@ class cron_admin_ui extends e_admin_ui
 			}
 			$class_name .= '_cron';
 			$status = $this->cronExecuteMethod($class_name, $method_name) ? E_MESSAGE_SUCCESS : E_MESSAGE_ERROR;
-			$mes->add(LAN_CRON_RUNNING.":<b>".$cron_name."</b>", $status);
+			$mes->add(LAN_CRON_RUNNING.":<b>".e107::getParser()->attributeValue($cron_name)."</b>", $status);
 		}
 		
 		

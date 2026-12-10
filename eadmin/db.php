@@ -339,14 +339,18 @@ class system_tools
 			$this->multiSiteProcess();
 		}
 
-		if(!empty($_POST['merge_site_folder']) && is_string($_POST['merge_site_folder']))
+		$mergeFolder = \e107\Http\Request::getStringParam($_POST, 'merge_site_folder');
+
+		if(!empty($mergeFolder))
 		{
-			$this->mergeSiteFolder($_POST['merge_site_folder']);
+			$this->mergeSiteFolder($mergeFolder);
 		}
 
-		if(!empty($_POST['remove_site_folder']) && is_string($_POST['remove_site_folder']))
+		$removeFolder = \e107\Http\Request::getStringParam($_POST, 'remove_site_folder');
+
+		if(!empty($removeFolder))
 		{
-			$this->removeSiteFolder($_POST['remove_site_folder']);
+			$this->removeSiteFolder($removeFolder);
 		}
 
 		if(!empty($_POST['perform_utf8_convert']))
@@ -845,7 +849,7 @@ class system_tools
 		$tp = e107::getParser();
 		$active = $scan->active();
 
-		@set_time_limit(0);
+		\e107\System\ExecutionLimit::remove();
 
 		$merge = new \e107\Storage\SiteFolderMerge($candidates[$hash], $active);
 		$result = $merge->apply();
