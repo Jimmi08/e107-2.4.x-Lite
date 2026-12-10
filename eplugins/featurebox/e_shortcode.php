@@ -16,14 +16,14 @@ class featurebox_shortcodes// must match the plugin's folder name. ie. [PLUGIN_F
 	
 	/**
 	 * Available parameters (GET string format)
-	 * - cols (int): number of items per column, default 1
+	 * - cols (int): number of items per column, from 1 to 100, default 1
 	 * - no_fill_empty (boolean): don't fill last column with empty items (if required), default 0
 	 * - tablestyle (string): mode to be used with <code>tablerender()</code>, default 'featurebox'
 	 * - notablestyle (null): if isset - disable <code>tablerender()</code>
 	 * - force (boolean): force category model load , default false
 	 * - ids (string): comma separated id list - load specific featurebox items, default empty 
 	 * 
-	 * @param string $parm parameters
+	 * @param array|string|null $parm parameters
 	 * @param string $mod category sef, or category template on a site whose sefs are still empty
 	 * @example {FEATUREBOX|tabs=cols=2}
 	 */
@@ -53,10 +53,7 @@ class featurebox_shortcodes// must match the plugin's folder name. ie. [PLUGIN_F
 			$ctemplate = $mod;
 		}
 
-		if(is_string($parm))
-		{
-			parse_str($parm, $parm);
-		}
+		$parm = eHelper::scParams($parm);
 		
 		$category = $this->getCategoryModel($ctemplate, (vartrue($parm['force']) ? true : false));
 		$defopt = array(
@@ -129,7 +126,7 @@ class featurebox_shortcodes// must match the plugin's folder name. ie. [PLUGIN_F
 	 * - nolimit (boolean): ignore 'limit' field , use 'total' items number for navigation looping
 	 * - uselimit (boolean): ignore 'limit' field , use 'total' items number for navigation looping
 	 * 
-	 * @param string $parm parameters
+	 * @param array|string|null $parm parameters
 	 * @param string $mod category sef, or category template on a site whose sefs are still empty
 	 */
 	function sc_featurebox_navigation($parm=null, $mod = '')
@@ -150,7 +147,7 @@ class featurebox_shortcodes// must match the plugin's folder name. ie. [PLUGIN_F
 		{
 			$ctemplate = $mod;
 		}
-		parse_str((string) $parm, $parm);
+		$parm = eHelper::scParams($parm);
 		
 		$category = $this->getCategoryModel($ctemplate); 
 		
@@ -279,12 +276,12 @@ class featurebox_shortcodes// must match the plugin's folder name. ie. [PLUGIN_F
 	/**
 	 * Get & Render featurebox items (custom)
 	 * Available parameters (GET string format)
-	 * - cols (int): number of items per column, default 1
+	 * - cols (int): number of items per column, from 1 to 100, default 1
 	 * - no_fill_empty (boolean): don't fill last column with empty items (if required), default 0
 	 * - from (int): start load at
 	 * - limit (int): load to
 	 * 
-	 * @param string $parm parameters
+	 * @param array|string|null $parm parameters
 	 * @param string $mod category sef, or category template on a site whose sefs are still empty
 	 */
 	function sc_featurebox_items($parm=null, $mod = '')
@@ -304,10 +301,7 @@ class featurebox_shortcodes// must match the plugin's folder name. ie. [PLUGIN_F
 			$ctemplate = $mod;
 		}
 
-		if(!empty($parm))
-		{
-			parse_str($parm, $parm);
-		}
+		$parm = eHelper::scParams($parm);
 		
 		$category = clone $this->getCategoryModel($ctemplate);
 		if(!$category->hasData())
@@ -326,7 +320,7 @@ class featurebox_shortcodes// must match the plugin's folder name. ie. [PLUGIN_F
 	public function render($category, $ctemplate, $parm)
 	{
 		$tmpl = $this->getFboxTemplate($ctemplate);
-		$cols = intval(vartrue($parm['cols'], 1));
+		$cols = self::wholeNumberWithin(vartrue($parm['cols'], 1), 1, 100);
 		$limit = intval(varset($parm['limit'], $category->sc_featurebox_category_limit()));
 		$from = (intval(vartrue($parm['from'], 1)) - 1) * $limit;
 		$category->setParam('cols', $cols)
@@ -430,6 +424,17 @@ class featurebox_shortcodes// must match the plugin's folder name. ie. [PLUGIN_F
 		return $ret;
 	}
 	
+	/**
+	 * @param mixed $value a shortcode parameter
+	 * @param int   $least
+	 * @param int   $most
+	 * @return int the whole number $value holds, raised to $least or lowered to $most
+	 */
+	private static function wholeNumberWithin($value, $least, $most)
+	{
+		return max($least, min($most, intval($value)));
+	}
+
 	/**
 	 * The template a loaded category renders through, which is no longer the same
 	 * string as the address that found it.

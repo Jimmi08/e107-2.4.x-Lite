@@ -30,22 +30,20 @@ $ns = e107::getRender();
 
 require_once(HEADERF);
 
+$pagerSelf = strtr(e_REQUEST_SELF, array(',' => '%2C', '=' => '%3D', '{' => '%7B', '}' => '%7D'));
+
 
 $action = 'exit';
 if (e_QUERY)
 {
   $tmp = explode('.', e_QUERY);
   $from = intval($tmp[0]);			// Always defined
-  $action = varset($tmp[1],'exit');
+  $action = isset($_POST['fsearch']) ? 'forums' : varset($tmp[1],'exit');
   if (!isset($tmp[2])) $action = 'exit';
   $id = intval(varset($tmp[2],0));
   if ($id <= 0) $action = 'exit';
   if (($id != USERID) && !check_class(varset($pref['memberlist_access'], 253))) $action = 'exit';
   unset($tmp);
-}
-if(isset($_POST['fsearch']))
-{
-	$action = 'forums';
 }
 
 if ($action == 'exit')
@@ -73,7 +71,7 @@ if ($action == "comments")
 	$sql2 = e107::getDb('sql2');
 	if($user_name)
 	{
-		$ccaption = str_replace('[x]', $user_name, UP_LAN_1);
+		$ccaption = str_replace('[x]', $tp->attributeValue($user_name), UP_LAN_1);
 
 		$ctotal = e107::getSystemUser($id, false)->getValue('comments', 0); // user_* getter shorthand
 		$data = $cobj->getCommentData(10, $from, 'comment_author_id ='.$id);
@@ -108,7 +106,7 @@ if ($action == "comments")
 			$userposts_comments_table_string .= parse_userposts_comments_table($row, $USERPOSTS_TEMPLATE['comments_table']);
 		}
 
-		$parms = $ctotal.",10,".$from.",".e_REQUEST_SELF."?[FROM].comments.".$id;
+		$parms = $ctotal.",10,".$from.",".$pagerSelf."?[FROM].comments.".$id;
 		$nextprev = $ctotal ? $tp->parseTemplate("{NEXTPREV={$parms}}") : '';
 		if($nextprev) $nextprev = str_replace('{USERPOSTS_NEXTPREV}', $nextprev, $USERPOSTS_TEMPLATE['np_table']);
 		$vars = new e_vars(array(
@@ -161,7 +159,7 @@ elseif ($action == 'forums')
 	}
 
 //	$fcaption = UP_LAN_0.' '.$user_name;
-	$fcaption = str_replace('[x]', $user_name, UP_LAN_0);
+	$fcaption = str_replace('[x]', $tp->attributeValue($user_name), UP_LAN_0);
 /*
 	if (!$USERPOSTS_FORUM_TABLE)
 	{
@@ -182,7 +180,7 @@ elseif ($action == 'forums')
 	if ($_POST['f_query'] !== '')
 	{
 		$f_query = $tp->toDB($_POST['f_query']);
-		$fcaption = UP_LAN_12.' '.$user_name;
+		$fcaption = UP_LAN_12.' '.$tp->attributeValue($user_name);
 	}
 
 	$debug = deftrue('e_DEBUG');
@@ -268,7 +266,7 @@ elseif ($action == 'forums')
 
 		$ftotal = $sqlp->foundRows();
 
-		$parms = $ftotal.",10,".$from.",".e_REQUEST_SELF."?[FROM].forums.".$id;
+		$parms = $ftotal.",10,".$from.",".$pagerSelf."?[FROM].forums.".$id;
 		$vars->NEXTPREV = $ftotal ? $tp->parseTemplate("{NEXTPREV={$parms}}") : '';
 		if($vars->NEXTPREV) $vars->NEXTPREV =  str_replace('{USERPOSTS_NEXTPREV}', $vars->NEXTPREV, $USERPOSTS_TEMPLATE['np_table']);
 		$vars->USERPOSTS_FORUM_SEARCH_VALUE = htmlspecialchars($_POST['f_query'], ENT_QUOTES, CHARSET);

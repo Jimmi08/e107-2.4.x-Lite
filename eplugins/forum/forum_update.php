@@ -10,6 +10,8 @@
  *
  */
 
+use e107\System\ExecutionLimit;
+
 if(!defined('e_ADMIN_AREA'))
 {
 	define('e_ADMIN_AREA', true);
@@ -771,7 +773,7 @@ function step8_ajax()
 
 		foreach($parentList as $id)
 		{
-			set_time_limit(60);
+			ExecutionLimit::extend(60);
 			$forum->forumUpdateLastpost('forum', $id);
 			$_SESSION['forumupdate']['lastpost_last'] = $id;
 			$_SESSION['forumupdate']['lastpost_count']++;
@@ -833,7 +835,7 @@ function step9()
 			{
 				if($row['thread_options'])
 				{
-					$opts = unserialize($row['thread_options']);
+					$opts = e107::unserialize($row['thread_options']);
 					$opts['poll'] = 1;
 				}
 				else
@@ -1717,7 +1719,7 @@ class forumUpgrade
 	{
 
 		global $forum;
-		set_time_limit(30);
+		ExecutionLimit::extend(30);
 		$tp = e107::getParser();
 
 		$post_id = $post['post_id'];

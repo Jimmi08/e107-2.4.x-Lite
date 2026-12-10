@@ -490,7 +490,7 @@ if(!empty($pref['redirectsiteurl']) && !empty($pref['siteurl'])) {
 			$location = str_replace('://www.', '://', $self);
 			if(defined('e_DEBUG') && e_DEBUG === true)
 			{
-				echo 'Redirecting to location: ' .$location;
+				echo 'Redirecting to location: ' . e107::getParser()->attributeValue($location);
 			}
 
 			e107::getRedirect()->go($location,true,301);
@@ -506,9 +506,11 @@ if(!empty($pref['redirectsiteurl']) && !empty($pref['siteurl'])) {
 		{
 			if(defined('e_DEBUG') && e_DEBUG === true)
 			{
-				echo "DEBUG INFO: site-redirect preference enabled.<br />Redirecting to: <a href='" . $location . "'>" . $location . "</a>";
-				echo '<br />e_DOMAIN: ' . e_DOMAIN;
-				echo '<br />e_SUBDOMAIN: ' . e_SUBDOMAIN;
+				$tp = e107::getParser();
+				$shown = $tp->attributeValue($location);
+				echo "DEBUG INFO: site-redirect preference enabled.<br />Redirecting to: <a href='" . $shown . "'>" . $shown . "</a>";
+				echo '<br />e_DOMAIN: ' . $tp->attributeValue(e_DOMAIN);
+				echo '<br />e_SUBDOMAIN: ' . $tp->attributeValue(e_SUBDOMAIN);
 			}
 			else
 			{
@@ -593,6 +595,8 @@ if(!isset($_E107['no_lan']))
 	e107\Language\GlobalLanguageList::loadAll();
 }
 
+$tokenOkay = true;
+
 if(!isset($_E107['no_session']))
 {
 	$dbg->logTime('Session token check');
@@ -601,27 +605,27 @@ if(!isset($_E107['no_session']))
 	// inside check(), which would leave the response at 200 and put the status
 	// out of reach of a log analyser, a monitor or a WAF.
 	$tokenOkay = e107::getSession()->check(false); // Token protection
-
-	if($tokenOkay !== true)
-	{
-		header('HTTP/1.1 403 Forbidden', true, 403);
-
-		if(e_AJAX_REQUEST)
-		{
-			// The envelope core's own AJAX endpoints already reject with.
-			header('Content-type: application/json; charset=UTF-8');
-			echo json_encode(array('msg' => 'Unauthorized access!', 'error' => true));
-		}
-		else
-		{
-			header('Content-type: text/plain; charset=UTF-8');
-			echo 'Unauthorized access!';
-		}
-
-		exit;
-	}
-	unset($tokenOkay);
 }
+
+if(($tokenOkay !== true) || !e107_debug::remember())
+{
+	header('HTTP/1.1 403 Forbidden', true, 403);
+
+	if(e_AJAX_REQUEST)
+	{
+		// The envelope core's own AJAX endpoints already reject with.
+		header('Content-type: application/json; charset=UTF-8');
+		echo json_encode(array('msg' => 'Unauthorized access!', 'error' => true));
+	}
+	else
+	{
+		header('Content-type: text/plain; charset=UTF-8');
+		echo 'Unauthorized access!';
+	}
+
+	exit;
+}
+unset($tokenOkay);
 //
 // N: misc setups: online user tracking, cache
 //
@@ -1629,20 +1633,31 @@ function init_session()
 
     if(e107::isCli())
 	{
-		define('USER', true);
-		define('USERID', 1);
-		define('USERNAME', 'e107-cli');
-		define('ADMINNAME', 'e107-cli');
-		define('USERTHEME', false);
-		define('ADMIN', true);
-		define('ADMINPERMS', '0');
-		define('GUEST', false);
-		define('USERCLASS', '');
-		define('USEREMAIL', '');
-		define('USERCLASS_LIST', '253,254,250,251,0'); // needed to run some queries.
-		define('USERJOINED', '');
-		define('e_CLASS_REGEXP', '(^|,)(253|254|250|251|0)(,|$)');
-		define('e_NOBODY_REGEXP', '(^|,)255(,|$)');
+		$identity = array(
+			'USER'            => true,
+			'USERID'          => 1,
+			'USERNAME'        => 'e107-cli',
+			'ADMINNAME'       => 'e107-cli',
+			'USERTHEME'       => false,
+			'ADMIN'           => true,
+			'ADMINPERMS'      => '0',
+			'GUEST'           => false,
+			'USERCLASS'       => '',
+			'USEREMAIL'       => '',
+			'USERCLASS_LIST'  => '253,254,250,251,0', // needed to run some queries.
+			'USERJOINED'      => '',
+			'e_CLASS_REGEXP'  => '(^|,)(253|254|250|251|0)(,|$)',
+			'e_NOBODY_REGEXP' => '(^|,)255(,|$)',
+		);
+
+		foreach($identity as $name => $value)
+		{
+			if(!defined($name))
+			{
+				define($name, $value);
+			}
+		}
+
 		return;
 	}
 
@@ -2157,12 +2172,55 @@ class error_handler
 		}
 		else
 		{
-			$backtrace = array_slice(debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT, 4), 2);
+			$backtrace = array();
+
+			foreach(array_slice(debug_backtrace(0, 4), 2) as $frame)
+			{
+				$backtrace[] = $this->withShortArguments($frame);
+			}
 		}
 
 		$error['trace'] = $backtrace;
 		$this->errors[] = $error;
 
+	}
+
+	/**
+	 * @param array $frame a {@see debug_backtrace()} frame, whose arguments below PHP 8 are references to the caller's own variables
+	 * @return array the frame with each argument copied short: text to its first 200 characters, an array, an object or text that is not UTF-8 to a description
+	 */
+	private function withShortArguments(array $frame)
+	{
+		if(!isset($frame['args']))
+		{
+			return $frame;
+		}
+
+		$short = array();
+
+		foreach($frame['args'] as $key => $argument)
+		{
+			if(is_object($argument))
+			{
+				$short[$key] = get_class($argument).' object';
+			}
+			elseif(is_array($argument))
+			{
+				$short[$key] = 'array('.count($argument).')';
+			}
+			elseif(is_string($argument))
+			{
+				$short[$key] = preg_match('/^.{0,200}/su', $argument, $text) ? $text[0] : 'string('.strlen($argument).')';
+			}
+			else
+			{
+				$short[$key] = $argument;
+			}
+		}
+
+		$frame['args'] = $short;
+
+		return $frame;
 	}
 
 
@@ -2303,6 +2361,9 @@ class error_handler
 
 	}
 
+	/**
+	 * @return string|false the error panel, with each error's back trace only for a main administrator
+	 */
 	function return_errors()
 	{
 		$index = 0; $colours[0] = "#C1C1C1"; $colours[1] = "#B6B6B6";
@@ -2310,7 +2371,7 @@ class error_handler
 
 	//	print_a($this->errors);
 
-		if (E107_DBG_ERRBACKTRACE)
+		if (E107_DBG_ERRBACKTRACE && e107::getUser()->isMainAdmin())
 		{
 
 

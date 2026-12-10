@@ -47,7 +47,7 @@ class sitelinks
 	public static function buildLinksQuery($cat = 1)
 	{
 		$qb = e107::getDb('sqlSiteLinks')->createQueryBuilder();
-		$qb->select('*')->from('links')->where(Membership::current()->predicate('link_class'));
+		$qb->select('*')->from('links')->where(Membership::current()->predicateOrBlank('link_class'));
 
 		if((int) $cat > 0)
 		{
@@ -136,7 +136,7 @@ class sitelinks
 
 		$usecache = (!(trim(defset('LINKSTART_HILITE')) != "" || trim(defset('LINKCLASS_HILITE')) != ""));
 
-		if($usecache && !strpos(e_SELF, e_ADMIN) && ($data = $e107cache->retrieve('sitelinks_' . $cat . md5($linkstyle . e_PAGE . e_QUERY))))
+		if($usecache && !strpos(e_SELF, e_ADMIN) && ($data = $e107cache->retrieve('sitelinks_' . $cat . md5($linkstyle . e_PAGE . e_QUERY), e_news_item::cacheAge($e107cache, e107::getDb()))))
 		{
 			return $data;
 		}
@@ -462,7 +462,7 @@ class sitelinks
 
 		if(strpos($linkInfo['link_url'],"{") !== false)
 		{
-			$linkInfo['link_url'] = $tp->parseTemplate($linkInfo['link_url'], TRUE); // shortcode in URL support - dynamic urls for multilanguage.
+			$linkInfo['link_url'] = $tp->toLinkAddressAttribute($linkInfo['link_url']); // shortcode in URL support - dynamic urls for multilanguage.
 		}
 		elseif(substr($linkInfo['link_url'], 0, 1) !== '/' && strpos($linkInfo['link_url'],'http') !== 0)
 		{

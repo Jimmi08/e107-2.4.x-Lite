@@ -11,6 +11,7 @@
  */
 
 use e107\Database\SqlFragment;
+use e107\Http\Request;
 
 if (!defined('e107_INIT'))
 {
@@ -50,6 +51,8 @@ class comment
 	private $engine;
 
 	private $nestedComments = array();
+
+	private $withheldShown = false;
 
 	function __construct()
 	{
@@ -246,7 +249,7 @@ class comment
 					$prid = $ecom['comment_author_id'];
 					$pname = $ecom['comment_author_name'];
 				}
-				if ($prid != USERID || !USER)
+				if ($prid != USERID || !USER || $this->isPending($ecom))
 				{ // Editing not allowed
 					echo "<div style='text-align: center;'>".COMLAN_329."</div>";
 					require_once(FOOTERF);
@@ -383,19 +386,57 @@ class comment
 	}
 
 	/**
-	 * Check if comment is pending approval. 
+	 * Check if comment is pending approval, and kept from this visitor; one let through is noted for {@see comment::canCachePage()}.
 	 * @param array - a row from the comments table. 
 	 * @return boolean True/False
 	 */
 	private function isPending($row)
 	{
-		if($row['comment_blocked'] > 0 && ($row['comment_author_id'] != USERID || ($row['comment_author_id']==0 && $row['comment_author_name'] != $_SESSION['comment_author_name'])) && $this->moderator == false)
+		if($row['comment_blocked'] <= 0)
+		{
+			return false;
+		}
+
+		if(($row['comment_author_id'] != USERID || ($row['comment_author_id']==0 && !in_array((int) $row['comment_id'], $this->enteredAsGuest(), true))) && $this->moderator == false)
 		{
 			$this->totalComments = $this->totalComments - 1;
 			return true;
 		}
 
+		$this->withheldShown = true;
+
 		return false;		
+	}
+
+	/**
+	 * Call once the comments are drawn and before the page goes into the content cache.
+	 *
+	 * @return bool false when this instance showed the visitor a comment kept from others in their classes, true otherwise
+	 */
+	public function canCachePage()
+	{
+		return !$this->withheldShown;
+	}
+
+
+	/**
+	 * The ids of the comments this session entered without an account, $id added first when given.
+	 *
+	 * @param int|null $id
+	 * @return int[]
+	 */
+	private function enteredAsGuest($id = null)
+	{
+		$session = e107::getSession();
+		$entered = (array) $session->get('comment-entered');
+
+		if ($id !== null)
+		{
+			$entered[] = (int) $id;
+			$session->set('comment-entered', $entered);
+		}
+
+		return $entered;
 	}
 
 
@@ -731,16 +772,9 @@ class comment
 		switch ($this->getTable(is_numeric($type) ? (int) $type : $type))
 		{
 			case 'news':
-				$now = time();
 				return (bool) $qb->select('news_id')->from('news')
 					->where('news_id', $id)
-					->where($visitor->predicate('news_class'))
-					->where($qb->expr()->not($qb->expr()->regexp('news_class', e_NOBODY_REGEXP)))
-					->where('news_start', '<', $now)
-					->where($qb->expr()->anyOf(
-						$qb->expr()->eq('news_end', 0),
-						$qb->expr()->gt('news_end', $now)
-					))
+					->where(e_news_item::visibleTo($visitor, ''))
 					->where('news_allow_comments', 0)
 					->fetchRow();
 
@@ -749,7 +783,7 @@ class comment
 					->innerJoin('download_category', 'dc', $qb->expr()->compareColumns('d.download_category', 'dc.download_category_id'))
 					->where('d.download_id', $id)
 					->where($visitor->predicate('dc.download_category_class'))
-					->where($visitor->predicate('d.download_visible'))
+					->where($visitor->predicateOrBlank('d.download_visible'))
 					->where('d.download_active', '>', 0)
 					->where('d.download_comment', '>', 0)
 					->fetchRow();
@@ -795,8 +829,7 @@ class comment
 
 		$cookie = e_COOKIE.'_page_'.$id;
 
-		return isset($_COOKIE[$cookie]) && is_string($_COOKIE[$cookie])
-			&& hash_equals(md5($password.e107::getUser()->getId()), $_COOKIE[$cookie]);
+		return hash_equals(md5($password.e107::getUser()->getId()), Request::getStringParam($_COOKIE, $cookie));
 	}
 
 	/**
@@ -913,6 +946,7 @@ class comment
 		// operator asked for it to be allowed or merely logged.
 		if(!e107::getSession()->check(false)) return false;			// This will return false on error
 
+		$editpid = null;
 		if (isset($_GET['comment']) && $_GET['comment'] == 'edit')
 		{
 			$eaction = 'edit';
@@ -956,30 +990,13 @@ class comment
 					$cuser_name = USERNAME;
 					$cuser_mail = USEREMAIL;
 				}
-				elseif ($_POST['author_name'] != '') // See if author name is registered user
-				{ 
-					if ($sql2->createQueryBuilder()->from('user')->where('user_name', $tp->toDB($_POST['author_name']))->count())
+				elseif ($_POST['author_name'] != '' && is_string($author_name))
+				{
+					$cuser_name = $tp->toDB($author_name);
+
+					if ($sql2->createQueryBuilder()->from('user')->whereIn('user_name', array($author_name, $cuser_name))->count())
 					{
-						$tmp = $sql2->createQueryBuilder()
-							->select('*')->from('user')
-							->where('user_name', $tp->toDB($_POST['author_name']))
-							->where('user_ip', USERIP)
-							->fetchRow();
-						if ($tmp)
-						{
-							//list($cuser_id, $cuser_name) = $sql2->fetch();
-							$cuser_id = $tmp['user_id'];
-							$cuser_name = $tmp['user_name'];
-							$cuser_mail = $tmp['user_email'];
-						}
-						else
-						{
-							define("emessage", COMLAN_310);
-						}
-					}
-					else // User not on-line, so can't be entering comments
-					{ 
-						$cuser_name = $tp->toDB($author_name);
+						define("emessage", COMLAN_310);
 					}
 				}
 				if (!defined("emessage"))
@@ -1001,6 +1018,11 @@ class comment
 						}
 
 						return;
+					}
+
+					if (!$this->moderator && $this->isLocked($table, $id, $pid))
+					{
+						return false;
 					}
 
 					//FIXME - don't sanitize, pass raw data to e_event, use DB array (inner db sanitize)
@@ -1074,6 +1096,10 @@ class comment
 								->where('user_id', (int) USERID)
 								->execute();
 						}
+						else
+						{
+							$this->enteredAsGuest($inserted_id);
+						}
 						// Next item for backward compatibility
 						$edata_li["comment_nick"] = $cuser_id.'.'.$cuser_name;
 						$edata_li["comment_time"] = $_t;
@@ -1119,7 +1145,7 @@ class comment
 			}
 
 
-			message_handler("ALERT", emessage);
+			e107::getMessage()->addStack(emessage, 'postcomment', E_MESSAGE_ERROR);
 		}
 		return false;
 	}
@@ -1464,13 +1490,37 @@ class comment
 	 */
 	public function getComments($table, $id, $from=0, $att=null)
 	{
-		$sql 		= e107::getDb();
 		$tp 		= e107::getParser();
-		$pref 		= e107::getPref();
 
 		$action 	= varset($att['action']);
 		$subject 	= varset($att['subject']);
 		$rate		= varset($att['rate']);
+
+		$page = $this->commentPage($table, $id, $from);
+
+		$text 			= "";
+		$width = 0;
+
+		foreach ($page['rows'] as $row)
+		{
+			$text .= $this->render_comment($row, $table, $action, $id, $width, $tp->toHTML($subject), $rate);
+		}
+
+		return array('comments'=> $text,'lock'=> $page['lock']);
+	}
+
+
+	/**
+	 * One page of an item's comments as the visitor sees them, and the lock of the last one, which withholds the comment form.
+	 *
+	 * @param string|int $table
+	 * @param int $id
+	 * @param int $from
+	 * @return array{rows: array<int, array<string, mixed>>, lock: string|int}
+	 */
+	private function commentPage($table, $id, $from)
+	{
+		$pref 		= e107::getPref();
 
 		$type = $this->getCommentType($table);
 		// $sort is appended raw to ORDER BY; restrict to a known-safe direction.
@@ -1484,44 +1534,62 @@ class comment
 		// Page of comments.
 		$rows = $this->commentsQuery($id, $type, $sort, !empty($pref['nested_comments']), (int) $from, $this->commentsPerPage);
 
-		$text 			= "";
+		$shown 			= array();
 		$lock 			= '';
 
-		if ($rows)
+		if ($rows && !empty($pref['nested_comments']))
 		{
-			if($pref['nested_comments'])
+			$this->loadNested($id, $type, $sort);
+		}
+
+		foreach ($rows as $row)
+		{
+			if($this->isPending($row))
 			{
-				$this->loadNested($id, $type, $sort);
+				continue;
 			}
 
-		//	$text .= "<ul class='comments'>";
+			$lock = $row['comment_lock'];
+			$shown[] = $row;
+		}
 
-			$width = 0; 	
-
-			foreach ($rows as $row)
-			{
-
-				if($this->isPending($row))
-				{
-				 	continue;	
-				}					
-
-				$lock = $row['comment_lock'];
-
-				$text .= $this->render_comment($row, $table, $action, $id, $width, $tp->toHTML($subject), $rate);
-
-			} // end loop
-
-		//	$text .= "</ul>";
-
-		} // end if
-
-		return array('comments'=> $text,'lock'=> $lock);
+		return array('rows' => $shown, 'lock' => $lock);
 	}
 
 
 	/**
-	 * Build and run the joined comment listing query used by getComments().
+	 * Whether a moderator's lock refuses this comment: a reply to a locked comment of the item, or anything else where the item's page withholds the form.
+	 *
+	 * @param string|int $table
+	 * @param int $id
+	 * @param int $pid
+	 * @return bool
+	 */
+	private function isLocked($table, $id, $pid)
+	{
+		if ($pid && e107::getPref('nested_comments'))
+		{
+			$parent = e107::getDb()->createQueryBuilder()
+				->select('comment_lock')->from('comments')
+				->where('comment_id', (int) $pid)
+				->where('comment_item_id', (int) $id)
+				->where('comment_type', (string) e107::getParser()->toDB($this->getCommentType($table), true))
+				->fetchRow();
+
+			if ($parent)
+			{
+				return $parent['comment_lock'] == '1';
+			}
+		}
+
+		$page = $this->commentPage($table, $id, 0);
+
+		return $page['lock'] == '1';
+	}
+
+
+	/**
+	 * Build and run the joined comment listing query used by {@see comment::commentPage()}.
 	 *
 	 * @param int        $id      comment_item_id
 	 * @param int|string $type    comment_type (raw; toDB() applied here)
@@ -1812,7 +1880,7 @@ class comment
 					$ret['comment_author_id'] = $comment_author_id ;
 					$ret['comment_author_image'] = $row['user_image'];
 					$comment_author_name = $row['comment_author_name'];
-					$ret['comment_author'] = (USERID ? "<a href='".e107::getUrl()->create('user/profile/view', array('id' => $comment_author_id, 'name' => $comment_author_name))."'>".$comment_author_name."</a>" : $comment_author_name);
+					$ret['comment_author'] = (USERID ? "<a href='".e107::getUrl()->create('user/profile/view', array('id' => $comment_author_id, 'name' => $comment_author_name))."'>".$tp->attributeValue($comment_author_name)."</a>" : $tp->attributeValue($comment_author_name));
 					//comment text
 					$comment = strip_tags(preg_replace("/\[.*?\]/", "", $row['comment_comment'])); // remove bbcode - but leave text in between
 					$ret['comment_comment'] = $tp->toHTML($comment, false, "", "", $pref['main_wordwrap']);
@@ -1821,17 +1889,10 @@ class comment
 					switch ($row['comment_type'])
 					{
 						case '0': // news
-							$now = time();
 							$nqb = $sql2->createQueryBuilder();
 							$row2 = $nqb->select('*')->from('news')
 								->where('news_id', $row['comment_item_id'])
-								->where(\e107\Userclass\Membership::current()->predicate('news_class'))
-								->where($nqb->expr()->not($nqb->expr()->regexp('news_class', e_NOBODY_REGEXP)))
-								->where('news_start', '<', $now)
-								->where($nqb->expr()->anyOf(
-									$nqb->expr()->eq('news_end', 0),
-									$nqb->expr()->gt('news_end', $now)
-								))
+								->where(e_news_item::visibleTo(\e107\Userclass\Membership::current(), ''))
 								->where('news_allow_comments', 0)
 								->fetchRow();
 							if ($row2)
@@ -1857,7 +1918,7 @@ class comment
 								->innerJoin('download_category', 'dc', $dqb->expr()->compareColumns('d.download_category', 'dc.download_category_id'))
 								->where('d.download_id', $row['comment_item_id'])
 								->where(\e107\Userclass\Membership::current()->predicate('dc.download_category_class'))
-								->where(\e107\Userclass\Membership::current()->predicate('d.download_visible'))
+								->where(\e107\Userclass\Membership::current()->predicateOrBlank('d.download_visible'))
 								->where('d.download_active', '>', 0)
 								->where('d.download_comment', '>', 0)
 								->fetchRow();
@@ -1905,7 +1966,7 @@ class comment
 							$row2 = $pqb->select('*')->from('page')
 								->where('page_id', $row['comment_item_id'])
 								->where(\e107\Userclass\Membership::current()->predicate('page_class'))
-								->where('page_password', '')
+								->where($pqb->expr()->like('page_password', ''))
 								->where('page_comment_flag', '>', 0)
 								->fetchRow();
 							if ($row2)

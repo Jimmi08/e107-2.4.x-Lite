@@ -11,6 +11,7 @@
  */
 
 use e107\Database\QueryBuilder;
+use e107\System\ExecutionLimit;
 
 if (!defined('e107_INIT')) { exit; }
 
@@ -188,7 +189,7 @@ class private_message
 	 *	@param	string $name - one entry of a pm_attachments list
 	 *	@param	int $sender - pm_from of the message the list belongs to
 	 *
-	 *	@return	array|bool 'path' on disk and 'name' as uploaded, FALSE when the name resolves to no file
+	 *	@return	array|bool 'path' on disk, the 'dir' holding it and 'name' as uploaded, FALSE when the name resolves to no file
 	 */
 	protected function attachmentFile($name, $sender)
 	{
@@ -210,7 +211,7 @@ class private_message
 		{
 			if(is_file($dir . $name))
 			{
-				return array('path' => $dir . $name, 'name' => $nameParts[3]);
+				return array('path' => $dir . $name, 'dir' => $dir, 'name' => $nameParts[3]);
 			}
 		}
 
@@ -444,7 +445,7 @@ class private_message
 	 *		['receipt'] - set TRUE if read receipt required
 	 *		['uploaded'] - list of attachments (if any) - each is an array('size', 'name')
 	 *		['to_userclass'] - set TRUE if sending to a user class
-	 *		['to_array'] = array of recipients
+	 *		['to_array'] = array of recipients; with ['pm_userclass'], the members of that class to send to
 	 *		['pm_userclass'] = target user class
 	 *		['to_info'] = recipients array of array('user_id', 'user_class')
 	 *
@@ -464,6 +465,7 @@ class private_message
 		$attachlist = '';
 		$pm_options = '';
 		$ret = '';
+		$toclass = '';
 		$addOutbox = TRUE;
 		$timestamp = time();
 		$a_list = array();
@@ -527,12 +529,14 @@ class private_message
 		//	print_a($vars);
 		}
 
+		$vars['pm_subject'] = varset($info['pm_subject'], '');
+
 		if(!empty($vars['pm_userclass']) || isset($vars['to_array']))
 		{
 			if(!empty($vars['pm_userclass']))
 			{
 				$toclass = e107::getUserClass()->getName($vars['pm_userclass']);
-				$tolist = $this->get_users_inclass($vars['pm_userclass']);
+				$tolist = isset($vars['to_array']) ? $vars['to_array'] : $this->get_users_inclass($vars['pm_userclass']);
 				$ret .= LAN_PM_38.": {$toclass}<br />";
 				$class = TRUE;
 				$info['pm_sent_del'] = 1; // keep the outbox clean and limited to 1 entry when sending to an entire class.
@@ -569,7 +573,7 @@ class private_message
 			}
 			foreach($tolist as $u)
 			{
-				set_time_limit(30);
+				ExecutionLimit::extend(30);
 				$info['pm_to'] = intval($u['user_id']);		// Sending to a single user now
 
 				$pmOk = $sql->createQueryBuilder()->insert('private_msg')->valuesTyped($info)->execute();
@@ -594,7 +598,7 @@ class private_message
 				}
 				else
 				{
-					$ret .= LAN_PM_39.": {$u['user_name']} <br />";
+					$ret .= LAN_PM_39.": ".e107::getParser()->attributeValue($u['user_name'])." <br />";
 					e107::getMessage()->addDebug($sql->getLastErrorText());
 				}
 			}
@@ -630,11 +634,11 @@ class private_message
 
 				if(check_class($this->pmPrefs['notify_class'], null, $vars['to_info']['user_id']))
 				{
-					set_time_limit(20);
+					ExecutionLimit::extend(20);
 					$vars['pm_sent'] = $timestamp;
 					$this->pm_send_notify($vars['to_info']['user_id'], $vars, $pmid, count($a_list));
 				}
-				$ret .= LAN_PM_40.": {$vars['to_info']['user_name']}<br />";
+				$ret .= LAN_PM_40.": ".e107::getParser()->attributeValue($vars['to_info']['user_name'])."<br />";
 			}
 		}
 		return $ret;
@@ -736,7 +740,7 @@ class private_message
 	 *	Send an email to notify of a PM
 	 *
 	 *	@param int $uid - not used
-	 *	@param array $pmInfo - PM details
+	 *	@param array $pmInfo - PM details, its pm_subject as the message stores it
 	 *	@param int $pmid - ID of PM in database
 	 *	@param int $attach_count - number of attachments
 	 *
@@ -789,11 +793,11 @@ class private_message
 		$senderName = !empty($sender['user_name']) ? $sender['user_name'] : defset('USERNAME', '');
 
 		$data = array();
-		$data['PM_SUBJECT']     = $pmInfo['pm_subject'];
+		$data['PM_SUBJECT']     = $this->textForTheMail($pmInfo['pm_subject']);
 		$data['PM_ATTACHMENTS'] = intval($attach_count);
 		$data['PM_DATE']        = e107::getParser()->toDate($pmInfo['pm_sent'], 'long');
 		$data['SITENAME']       = SITENAME;
-		$data['USERNAME']       = $senderName;
+		$data['USERNAME']       = $this->textForTheMail($senderName);
 		$data['PM_URL']         = $url;// e107::url('pm','index', null, array('mode'=>'full')).'?show.'.$pmid;
 		$data['PM_BUTTON']      = "<a class='btn btn-primary' href='".$url."'>".LAN_PM_113."</a>";// e107::url('pm','index', null, array('mode'=>'full')).'?show.'.$pmid;
 
@@ -831,10 +835,10 @@ class private_message
 
 		$pmlink = e107::url('pm','index', null, array('mode'=>'full')).'?show.'.$pmInfo['pm_id'];
 
-		$txt = str_replace("{UNAME}", $pmInfo['sent_name'], LAN_PM_107)." ".date('l F dS Y h:i:s A')."\n\n";
-		$txt .= LAN_PM_108." ".date('l F dS Y h:i:s A', $pmInfo['pm_sent'])."\n";
-		$txt .= LAN_PM_103." ".$pmInfo['pm_subject']."\n";
-		$txt .= LAN_PM_105."\n".$pmlink."\n";
+		$txt = str_replace("{UNAME}", $this->textForTheMail($pmInfo['sent_name']), LAN_PM_107)." ".date('l F dS Y h:i:s A')."<br />\n<br />\n";
+		$txt .= LAN_PM_108." ".date('l F dS Y h:i:s A', $pmInfo['pm_sent'])."<br />\n";
+		$txt .= LAN_PM_103." ".$this->textForTheMail($pmInfo['pm_subject'])."<br />\n";
+		$txt .= LAN_PM_105."<br />\n<a href='".$pmlink."'>".$pmlink."</a><br />\n";
 
 		if(sendemail($pmInfo['from_email'], $subject, $txt, $pmInfo['from_name']))
 		{
@@ -842,6 +846,17 @@ class private_message
 		}
 
 		return false;
+	}
+
+	/**
+	 * A stored value as text in a body {@see e107Email} sends as HTML, where it arrives encoded once.
+	 *
+	 * @param string $value
+	 * @return string
+	 */
+	private function textForTheMail($value)
+	{
+		return htmlspecialchars(e107::getParser()->attributeValue($value), ENT_QUOTES, 'UTF-8');
 	}
 
 
@@ -916,7 +931,7 @@ class private_message
 						'pm_block_datestamp' => time()
 					))->execute() !== false)
 				{
-					return str_replace('{UNAME}', $uinfo['user_name'], LAN_PM_47);
+					return str_replace('{UNAME}', e107::getParser()->attributeValue($uinfo['user_name']), LAN_PM_47);
 				}
 				else
 				{
@@ -925,7 +940,7 @@ class private_message
 			}
 			else
 			{
-				return str_replace('{UNAME}', $uinfo['user_name'], LAN_PM_49);
+				return str_replace('{UNAME}', e107::getParser()->attributeValue($uinfo['user_name']), LAN_PM_49);
 			}
 		}
 		else
@@ -959,7 +974,7 @@ class private_message
 				if($sql->createQueryBuilder()->delete('private_msg_block')
 					->where('pm_block_id', (int) $row['pm_block_id'])->execute())
 				{
-					return str_replace('{UNAME}', $uinfo['user_name'], LAN_PM_44);
+					return str_replace('{UNAME}', e107::getParser()->attributeValue($uinfo['user_name']), LAN_PM_44);
 				}
 				else
 				{
@@ -968,7 +983,7 @@ class private_message
 			}
 			else
 			{
-				return str_replace('{UNAME}', $uinfo['user_name'], LAN_PM_46);
+				return str_replace('{UNAME}', e107::getParser()->attributeValue($uinfo['user_name']), LAN_PM_46);
 			}
 		}
 		else
@@ -1060,25 +1075,44 @@ class private_message
 	 */
 	function canSendTo($uid)
 	{
-		if(empty($uid))
+		$user = e107::user($uid);
+
+		if(empty($user['user_id']))
 		{
 			return false;
 		}
 
-		if(!empty($this->pmPrefs['vip_class']))
-		{
-			if(check_class($this->pmPrefs['vip_class'],null,$uid) && !check_class($this->pmPrefs['vip_class']))
-			{
-				return false;
-			}
+		return $this->classLimitsAllow($uid);
+	}
 
+
+	/**
+	 * {@see private_message::canSendTo()} for a user id known to have an account; reads it only when a limit could refuse it.
+	 *
+	 * @param int $uid user_id of the person to send to
+	 * @return bool
+	 */
+	protected function classLimitsAllow($uid)
+	{
+		$vip = varset($this->pmPrefs['vip_class'], e_UC_NOBODY);
+
+		if(!empty($vip) && $vip != e_UC_NOBODY && !check_class($vip) && check_class($vip, null, $uid))
+		{
+			return false;
+		}
+
+		$sendTo = vartrue($this->pmPrefs['send_to_class'], e_UC_MEMBER);
+
+		if($sendTo == e_UC_MEMBER)
+		{
+			return true;
 		}
 
 		$user = e107::user($uid);
 
 		$uclass = explode(",", $user['user_class']);
 
-		if($this->pmPrefs['send_to_class'] == 'matchclass')
+		if($sendTo == 'matchclass')
 		{
 			$tmp = explode(",", USERCLASS);
 			$result = array_intersect($uclass, $tmp);
@@ -1086,7 +1120,7 @@ class private_message
 			return !empty($result);
 		}
 
-		return in_array($this->pmPrefs['send_to_class'], $uclass);
+		return in_array($sendTo, $uclass);
 
 	}
 
@@ -1174,7 +1208,7 @@ class private_message
 	 *	@param	int $pmid - PM ID
 	 *	@param	string $filenum - attachment number within the list associated with the PM
 	 *
-	 *	@return	boolean false when there is no file to send, or the caller may not have it
+	 *	@return	bool|null false when there is no file to send, or the caller may not have it; null once it is sent
 	 *
 	 */
 	function send_file($pmid, $filenum)
@@ -1200,60 +1234,12 @@ class private_message
 			return false;
 		}
 
-		$filename = $attachment['path'];
-		$file = $attachment['name'];
+		e107::getFile()->send($attachment['path'], array(
+			'roots'    => array($attachment['dir']),
+			'filename' => $attachment['name'],
+		));
 
-	//	e107::getFile()->send($filename); // limited to Media and system folders. Won't work for legacy plugin path.
-	//	exit;
-
-
-
-		@set_time_limit(10 * 60);
-		@ini_set("max_execution_time", 10 * 60);
-		while (ob_get_length() !== false)  // destroy all ouput buffering
-		{
-	        ob_end_clean();
-		}
-
-		if (connection_status() == 0)
-		{
-			if (strpos($_SERVER['HTTP_USER_AGENT'], "MSIE") !== false) {
-				$file = preg_replace('/\./', '%2e', $file, substr_count($file, '.') - 1);
-			}
-			if (isset($_SERVER['HTTP_RANGE']))
-			{
-				$seek = intval(substr($_SERVER['HTTP_RANGE'] , strlen('bytes=')));
-			}
-			$bufsize = 2048;
-			ignore_user_abort(true);
-			$data_len = filesize($filename);
-			if ($seek > ($data_len - 1)) $seek = 0;
-			$res = fopen($filename, 'rb');
-			if ($seek)
-			{
-				fseek($res , $seek);
-			}
-			$data_len -= $seek;
-			header("Expires: 0");
-			header("Cache-Control: max-age=30" );
-			header("Content-Type: application/force-download");
-			header("Content-Disposition: attachment; filename={$file}");
-			header("Content-Length: {$data_len}");
-			header("Pragma: public");
-			if ($seek)
-			{
-				header("Accept-Ranges: bytes");
-				header("HTTP/1.0 206 Partial Content");
-				header("status: 206 Partial Content");
-				header("Content-Range: bytes {$seek}-".($data_len - 1)."/{$data_len}");
-			}
-			while (!connection_aborted() && $data_len > 0)
-			{
-				echo fread($res , $bufsize);
-				$data_len -= $bufsize;
-			}
-			fclose($res);
-		}
+		return null;
 	}
 
 

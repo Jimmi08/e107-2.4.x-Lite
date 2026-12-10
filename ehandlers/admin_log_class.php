@@ -36,6 +36,12 @@ define('LOG_MESSAGE_NODISPLAY', 'nodisplay');
 class e_admin_log
 {
 
+	/** @var string[] the keys whose values an entry built from an array masks, at any depth */
+	private static $credentials = array(
+		'smtp_password', 'mail_bounce_pass', 'token_secret', 'e_cron_pwd',
+		'secret', 'key_content', 'page_password', 'banner_clientpassword', 'user_password', 'email_password',
+	);
+
 	/**
 	 * Contains default class options, plus any that are overidden by the constructor
 	 *
@@ -325,7 +331,7 @@ class e_admin_log
 			$explain = $line;
 			unset($line);
 			*/
-			$explain = str_replace("\n", '[!br!]', print_r($explain, true));
+			$explain = str_replace("\n", '[!br!]', print_r(self::withoutCredentials($explain), true));
 
 		}
 
@@ -512,7 +518,7 @@ class e_admin_log
 	 *    Log user-related events
 	 *
 	 * @param string       $event_type
-	 * @param array|string $event_data is an array of data fields whose keys and values are logged (usually user data, but doesn't have to be - can add messages here)
+	 * @param array|string $event_data is an array of data fields whose keys and values are logged, less user_password and the email_password in user_prefs (usually user data, but doesn't have to be - can add messages here)
 	 * @param int          $id         user-id
 	 * @param string       $u_name     user-name
 	 *                                 both $id and $u_name are left blank except for admin edits and user login, where they specify the id and login name of the 'target' user
@@ -550,6 +556,23 @@ class e_admin_log
 		{
 			$backt = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 4);
 			$event_data = $backt;
+		}
+
+		if(is_array($event_data))
+		{
+			unset($event_data['user_password']);
+
+			if(isset($event_data['user_prefs']))
+			{
+				$userPrefs = e107::unserialize($event_data['user_prefs']);
+				unset($event_data['user_prefs']);
+
+				if(is_array($userPrefs))
+				{
+					unset($userPrefs['email_password']);
+					$event_data['user_prefs'] = $userPrefs;
+				}
+			}
 		}
 
 
@@ -653,7 +676,7 @@ class e_admin_log
 
 		// $changes = array();
 
-		$changes = array_diff_recursive($new, $old);
+		$changes = self::withoutCredentials(array_diff_recursive($new, $old));
 
 		if(count($changes))
 		{
@@ -703,7 +726,7 @@ class e_admin_log
 		}
 		$spacer = '';
 		$checkNice = ($niceNames != null) && is_array($niceNames);
-		foreach($target as $k => $v)
+		foreach(self::withoutCredentials((array) $target) as $k => $v)
 		{
 			if($checkNice && isset($niceNames[$k]['niceName']))
 			{
@@ -741,7 +764,7 @@ class e_admin_log
 
 		if(is_array($text))
 		{
-			$text = print_r($text, true);
+			$text = print_r(self::withoutCredentials($text), true);
 		}
 		elseif(empty($text))
 		{
@@ -882,6 +905,27 @@ class e_admin_log
 		}
 
 		return $this->logMessage($text, $type, $type, $session);
+	}
+
+	/**
+	 * @param array $data
+	 * @return array $data with the value of every key in {@see e_admin_log::$credentials} that holds one masked, at any depth
+	 */
+	private static function withoutCredentials(array $data)
+	{
+		foreach($data as $key => $value)
+		{
+			if(in_array($key, self::$credentials, true))
+			{
+				$data[$key] = ($value === '' || $value === null || $value === array()) ? $value : '********';
+			}
+			elseif(is_array($value))
+			{
+				$data[$key] = self::withoutCredentials($value);
+			}
+		}
+
+		return $data;
 	}
 
 	/**

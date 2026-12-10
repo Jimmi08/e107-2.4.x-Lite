@@ -63,6 +63,9 @@ class usersettings_front // Begin Usersettings rewrite.
 	/** Session key holding a change awaiting confirmation of the current password. */
 	const PENDING_CHANGE = 'usersettings_pending_change';
 
+	/** Pattern of the code an account deletion confirmation link carries. */
+	const DELETE_CODE_PATTERN = '#**************************************************************************#';
+
 
 	private $template = array();
 	private $sc = null;
@@ -164,9 +167,9 @@ class usersettings_front // Begin Usersettings rewrite.
 		$subject = defset("LAN_USET_53", "Account Removal Confirmation"); // Load LAN with fall-back.
 		$caption = defset('LAN_USET_54', "Confirmation Email Sent"); // Load LAN with fall-back.
 
-		$hash = e107::getUserSession()->generateRandomString("#**************************************************************************#");
+		$hash = e107::getUserSession()->generateRandomString(self::DELETE_CODE_PATTERN);
 
-		$link = SITEURL."usersettings.php?del=".$hash; // Security measure - user must be logged in to utilize the link.
+		$link = $this->deleteLink($hash);
 
 		$text = LAN_USET_55; // "Please click the following link to complete the deletion of your account.";
 		$text .= "<br /><br />";
@@ -215,13 +218,94 @@ class usersettings_front // Begin Usersettings rewrite.
 	}*/
 
 
-	private function processUserDelete($hash)
+	/**
+	 * @param string $code a code {@see UserHandler::generateRandomString()} made from DELETE_CODE_PATTERN
+	 * @return string the address that asks to delete the signed-in account with $code
+	 */
+	private function deleteLink($code)
 	{
-		if(!e107::getDb()->createQueryBuilder()->select('*')->from('user')->where('user_id', USERID)->where('user_sess', $hash)->limit(1)->execute()) // user must be logged in AND have correct hash.
+		return SITEURL.'usersettings.php?del='.$code;
+	}
+
+	/** Whether the site lets members delete their own accounts. */
+	private function removalAllowed()
+	{
+		return e107::getPref('del_accu') == 1;
+	}
+
+	/**
+	 * @return string
+	 */
+	private function removalDisabled()
+	{
+		return e107::getMessage()->addError(defset('LAN_USET_DELETE_DISABLED', "Your account has not been deleted, because members cannot delete their own accounts on this site."))->render();
+	}
+
+	/**
+	 * @param mixed $code the del value of a deletion link
+	 * @return bool whether it is the code mailed to the signed-in account
+	 */
+	private function isOwnDeleteCode($code)
+	{
+		$account = e107::getDb()->createQueryBuilder()->select('user_sess')->from('user')
+			->where('user_id', (int) e107::getUser()->getId())->fetchRow();
+
+		return is_string($code) && strlen($code) === strlen(self::DELETE_CODE_PATTERN) && preg_match('/\A[\w-]+\z/', $code)
+			&& !empty($account) && hash_equals((string) $account['user_sess'], $code);
+	}
+
+	/**
+	 * Answer a deletion link: ask first, and delete only when the form that asks is posted back.
+	 *
+	 * @param mixed $code the link's del value
+	 * @return string
+	 */
+	private function answerDeleteLink($code)
+	{
+		if(!$this->removalAllowed())
 		{
-			return false;
+			return $this->removalDisabled();
 		}
 
+		if(!$this->isOwnDeleteCode($code))
+		{
+			return e107::getMessage()->addError(defset('LAN_USET_DELETE_LINK_INVALID', "Your account has not been deleted, because that confirmation link is no longer valid. Ask for removal again below to receive a new one."))->render();
+		}
+
+		if(empty($_POST['delete_account_confirm']))
+		{
+			return $this->deleteConfirmation($code);
+		}
+
+		$deleted = $this->processUserDelete();
+		e107::getUser()->logout();
+
+		return $deleted;
+	}
+
+	/**
+	 * @param string $code a code {@see usersettings_front::isOwnDeleteCode()} accepted
+	 * @return string the question, in a form that posts back to the link with the session's e-token
+	 */
+	private function deleteConfirmation($code)
+	{
+		$text = "<form method='post' action='".$this->deleteLink($code)."' id='usersettings-delete-confirm'>
+			<p>".defset('LAN_USET_51', "Are you sure? This procedure cannot be reversed! Once completed, your account and any personal data that you have entered on this site will be permanently lost and you will no longer be able to login.")."</p>
+			".e107::getForm()->button('delete_account_confirm', 1, 'submit', defset('LAN_USET_50', "Delete Account"), array('class' => 'btn-danger'))."
+			<a class='btn btn-default btn-secondary button' href='".SITEURL."usersettings.php'>".LAN_CANCEL."</a>
+			<input type='hidden' name='e-token' value='".defset('e_TOKEN')."' />
+		</form>";
+
+		return e107::getRender()->tablerender(defset('LAN_USET_53', "Account Removal Confirmation"), $text, 'default', true);
+	}
+
+	/**
+	 * Run every e_user delete() provider for the signed-in account.
+	 *
+	 * @return string the success message
+	 */
+	private function processUserDelete()
+	{
 		$arr = e107::getAddonConfig('e_user', '', 'delete', USERID);
 
 		$sql = e107::getDb();
@@ -371,21 +455,12 @@ class usersettings_front // Begin Usersettings rewrite.
 
 		if(!empty($_POST['delete_account'])) // button clicked.
 		{
-			echo $this->sendDeleteConfirmationEmail();
+			echo $this->removalAllowed() ? $this->sendDeleteConfirmationEmail() : $this->removalDisabled();
 		}
 
 		if(!empty($_GET['del'])) // delete account via confirmation email link.
 		{
-			$deleted = $this->processUserDelete($_GET['del']);
-
-			if($deleted === false)
-			{
-				echo e107::getMessage()->addError(defset('LAN_USET_DELETE_LINK_INVALID', "Your account has not been deleted, because that confirmation link is no longer valid. Ask for removal again below to receive a new one."))->render();
-				return null;
-			}
-
-			echo $deleted;
-			e107::getUser()->logout();
+			echo $this->answerDeleteLink($_GET['del']);
 			return null;
 		}
 
@@ -419,6 +494,7 @@ class usersettings_front // Begin Usersettings rewrite.
 			unset($ueVals);
 			unset($passtemp1);
 			unset($passtemp2);
+			unset($_POST['user_sess']);
 
 			if (!vartrue($pref['auth_method']))
 			{
@@ -809,7 +885,7 @@ class usersettings_front // Begin Usersettings rewrite.
 				if (isset($changedUserData['user_password']))
 				{
 					if (isset($user_logging_opts[USER_AUDIT_NEW_PW]))
-					{	// Password has already been changed to a hashed value, so OK to leave the data
+					{
 						$do_log['user_password'] = $changedUserData['user_password'];
 						$log_action = USER_AUDIT_NEW_PW;
 					}

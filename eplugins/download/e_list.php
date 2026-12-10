@@ -44,7 +44,7 @@ class list_download
 		$visitor = \e107\Userclass\Membership::current();
 		$category = $visitor->predicate('dc.download_category_class');
 		$class = $visitor->predicate('d.download_class');
-		$visible = $visitor->predicate('d.download_visible');
+		$visible = $visitor->predicateOrBlank('d.download_visible');
 
 		$qry = "SELECT d.download_id, d.download_name, d.download_author, d.download_datestamp,
 		   dc.download_category_id, dc.download_category_name, dc.download_category_class
@@ -61,10 +61,11 @@ class list_download
 		else
 		{
 			$list_data = array();
+			$tp = e107::getParser();
 			while($row = $this->parent->e107->sql->fetch())
 			{
 				$record = array();
-				$rowheading = $this->parent->parse_heading($row['download_name']);
+				$rowheading = $tp->attributeValue($this->parent->parse_heading(strip_tags($row['download_name'])));
 				$record['icon'] = $bullet;
 				$record['heading'] = "<a href='".e_BASE."download.php?view.".$row['download_id']."'>".$rowheading."</a>";
 				$record['author'] = (vartrue($this->parent->settings['author']) ? $row['download_author'] : "");

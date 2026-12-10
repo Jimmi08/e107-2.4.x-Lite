@@ -22,19 +22,23 @@ class news_related // include plugin-folder in the name.
 	function compile($tags,$parm=array())
 	{
 		$items = array();
+		$limit = (int) $parm['limit'];
 
-		$tag_regexp = "(^|,)(".str_replace(",", "|", $tags).")(,|$)";
+		if($limit < 1)
+		{
+			return null;
+		}
 
 		$qb = e107::getDb()->createQueryBuilder();
-		$rows = $qb->select('n.*', 'nc.category_id', 'nc.category_name', 'nc.category_sef')
-			->from('news', 'n')
-			->leftJoin('news_category', 'nc', $qb->expr()->compareColumns('n.news_category', 'nc.category_id'))
-			->where('n.news_id', '!=', (int) $parm['current'])
-			->where(\e107\Userclass\Membership::current()->predicate('n.news_class'))
-			->where($qb->expr()->regexp('n.news_meta_keywords', $tag_regexp))
-			->orderBy('n.news_datestamp', 'DESC')
-			->setMaxResults((int) $parm['limit'])
-			->fetchAll();
+
+		/** @var e_news_tree $tree */
+		$tree = e107::getObject('e_news_tree');
+		$tree->setParam('nocount', true);
+		$rows = $tree->loadJoinActive(0, true, array(
+			'db_where'  => 'n.news_id != '.(int) $parm['current'].' AND ('.$qb->expr()->findAnyInSet('n.news_meta_keywords', explode(',', $tags))->getSql().')',
+			'db_params' => $qb->getParameters(),
+			'db_limit'  => $limit,
+		))->toArray();
 
 		if($rows)
 		{
@@ -46,6 +50,7 @@ class news_related // include plugin-folder in the name.
 					'title'			=> varset($row['news_title']),
 					'url'			=> e107::getUrl()->create('news/view/item',$row), // '{e_BASE}news.php?extend.'.$row['news_id'],
 					'summary'		=> varset($row['news_summary']),
+					'author_id'		=> varset($row['news_author'], 0),
 					'image'			=> varset($thumbs[0]),
 					'date'			=> e107::getParser()->toDate(varset($row['news_datestamp']), 'short'),
 				);

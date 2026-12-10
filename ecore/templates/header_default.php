@@ -164,7 +164,7 @@ echo "<!doctype html>\n";
 $htmlTag = "<html".(defined("TEXTDIRECTION") ? " dir='".TEXTDIRECTION."'" : "").(defined("CORE_LC") ? " lang=\"".CORE_LC."\"" : "").">";
 echo (defined('HTMLTAG') ? str_replace('THEME_LAYOUT', THEME_LAYOUT, HTMLTAG) :  $htmlTag)."\n";
 echo "<head>
-<title>".renderTitle()."</title>
+<title>".e107::getParser()->attributeValue(renderTitle())."</title>
 <meta charset='utf-8' />\n";
 if(!empty($pref['meta_copyright'][e_LANGUAGE])) e107::meta('dcterms.rights',$pref['meta_copyright'][e_LANGUAGE]);
 if(!empty($pref['meta_author'][e_LANGUAGE])) e107::meta('author',$pref['meta_author'][e_LANGUAGE]);
@@ -443,8 +443,8 @@ if(function_exists('theme_head'))
 }
 
 /* @deprecated */
-$diz_merge = (defined("META_MERGE") && META_MERGE != FALSE && $pref['meta_description'][e_LANGUAGE]) ? $pref['meta_description'][e_LANGUAGE]." " : "";
-$key_merge = (defined("META_MERGE") && META_MERGE != FALSE && $pref['meta_keywords'][e_LANGUAGE]) ? $pref['meta_keywords'][e_LANGUAGE]."," : "";
+$diz_merge = (defined("META_MERGE") && META_MERGE != FALSE && $pref['meta_description'][e_LANGUAGE]) ? e107::getParser()->attributeValue($pref['meta_description'][e_LANGUAGE])." " : "";
+$key_merge = (defined("META_MERGE") && META_MERGE != FALSE && $pref['meta_keywords'][e_LANGUAGE]) ? e107::getParser()->attributeValue($pref['meta_keywords'][e_LANGUAGE])."," : "";
 
 
 
@@ -479,7 +479,7 @@ function renderMeta($type)
 	}
 	else
 	{
-		$ret = '<meta name="'.$type.'" content="'.$pref['meta_'.$type][e_LANGUAGE].'" />'."\n";
+		$ret = '<meta name="'.$type.'" content="'.$tp->attributeValue($pref['meta_'.$type][e_LANGUAGE]).'" />'."\n";
 	}
 
 	return $ret;

@@ -185,12 +185,7 @@ class rss_menu_rss
 		switch($name)
 		{
 			case 'news':
-				$this->whereClassPermits($qb, $visitor, 'p.news_class');
-				$qb->where('p.news_start', '<', $now)
-					->where($qb->expr()->anyOf(
-						$qb->expr()->eq('p.news_end', 0),
-						$qb->expr()->gt('p.news_end', $now)
-					))
+				$qb->where(e_news_item::visibleTo($visitor, 'p'))
 					->where('p.news_allow_comments', 0);
 				break;
 
@@ -199,7 +194,7 @@ class rss_menu_rss
 				// a feed is; download_class is who may then fetch the file.
 				$qb->innerJoin('download_category', 'dc',
 						$qb->expr()->compareColumns('dc.download_category_id', 'p.download_category'))
-					->where($visitor->predicate('p.download_visible'))
+					->where($visitor->predicateOrBlank('p.download_visible'))
 					->where($visitor->predicate('p.download_class'))
 					->where($visitor->predicate('dc.download_category_class'))
 					->where('p.download_active', '!=', 0)
@@ -217,7 +212,7 @@ class rss_menu_rss
 
 			case 'page':
 				$this->whereClassPermits($qb, $visitor, 'p.page_class');
-				$qb->where('p.page_password', '')
+				$qb->where($qb->expr()->like('p.page_password', ''))
 					->where('p.page_comment_flag', '>', 0);
 				break;
 		}

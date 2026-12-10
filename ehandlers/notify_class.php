@@ -38,7 +38,7 @@ class notify
 
 
 	/**
-	 * Register core and plugin notification events.
+	 * Register core and plugin notification events; a plugin entry is skipped unless its event id is a plain word and {@see notify::providesNotifications()} accepts its folder.
 	 */
 	public function registerEvents()
 	{
@@ -51,6 +51,7 @@ class notify
 		}
 
 		$e_event = e107::getEvent();
+		$tp = e107::getParser();
 
 		if(varset($this->notify_prefs['event']))
 		{
@@ -62,6 +63,11 @@ class notify
 				{
 					if(varset($status['include'])) // Plugin
 					{
+						if($tp->filter($id, 'w') !== $id || !$this->providesNotifications($status['include']))
+						{
+							continue;
+						}
+
 						$include 	= e_PLUGIN.$status['include']."/e_notify.php";
 
 						if(varset($status['legacy']) != 1)
@@ -94,6 +100,26 @@ class notify
 
 		return null;
 	//	e107::getEvent()->debug();
+	}
+
+
+	/**
+	 * True for a plugin folder in e_notify_list, or for an installed plugin whose folder has an e_notify.php.
+	 *
+	 * @param mixed $folder
+	 * @return bool
+	 */
+	private function providesNotifications($folder)
+	{
+		if(!is_string($folder))
+		{
+			return false;
+		}
+
+		$listed = (array) e107::getPref('e_notify_list');
+		$installed = (array) e107::getPref('plug_installed');
+
+		return isset($listed[$folder]) || (array_key_exists($folder, $installed) && is_readable(e_PLUGIN.$folder.'/e_notify.php'));
 	}
 
 
@@ -251,8 +277,10 @@ class notify
 					{
 
 						$unsubscribe = array('date'=>$row['user_join'],'email'=>$row['user_email'],'id'=>$row['user_id'], 'plugin'=>'user', 'userclass'=>$notifyTarget);
-						$urlQuery = http_build_query($unsubscribe,'','&');
+						$signature = e107::getEmail()->unsubscribeSignature($unsubscribe);
+						$urlQuery = http_build_query($unsubscribe + array('sig' => $signature),'','&');
 						$exclude  = array(e_UC_MEMBER,e_UC_ADMIN, e_UC_MAINADMIN); // no unsubscribing from these classes.
+						$offerUnsubscribe = ($signature !== false) && !in_array($notifyTarget, $exclude);
 						$unsubUrl   = SITEURL."unsubscribe.php?id=".base64_encode($urlQuery);
 						$unsubMessage =  "This message was sent to ".$row['user_email'].". If you don't want to receive these emails in the future, please <a href='".$unsubUrl."'>unsubscribe</a>.";
 
@@ -267,8 +295,8 @@ class notify
 								'SUBJECT'               => $subject,
 								'USERNAME' 		        => $row['user_name'],
 								'USERLASTVISIT'         => $row['user_lastvisit'],
-								'UNSUBSCRIBE'	        => (!in_array($notifyTarget, $exclude)) ? $unsubUrl : '',
-								'UNSUBSCRIBE_MESSAGE'   => (!in_array($notifyTarget, $exclude)) ? $unsubMessage : '',
+								'UNSUBSCRIBE'	        => $offerUnsubscribe ? $unsubUrl : '',
+								'UNSUBSCRIBE_MESSAGE'   => $offerUnsubscribe ? $unsubMessage : '',
 								'USERCLASS'             => $notifyTarget,
 								'DATE_SHORT'            => $tp->toDate(time(),'short'),
 								'DATE_LONG'             => $tp->toDate(time(),'long'),

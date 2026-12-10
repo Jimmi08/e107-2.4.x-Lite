@@ -9,7 +9,7 @@
 if (!defined('e107_INIT')) { exit; }
 
 $cString = 'nq_news_months_menu_'.md5(serialize($parm).USERCLASS_LIST.e_LANGUAGE);
-$cached = e107::getCache()->retrieve($cString);
+$cached = e107::getCache()->retrieve($cString, e_news_item::cacheAge(e107::getCache(), e107::getDb()));
 
 if(!empty($parm))
 {
@@ -90,7 +90,7 @@ if(false === $cached)
 	$qb = $sql->createQueryBuilder();
 	$newsRows = $qb
 		->select('news_id', 'news_datestamp')->from('news')
-		->where(\e107\Userclass\Membership::current()->predicate('news_class'))
+		->where(e_news_item::visibleTo(\e107\Userclass\Membership::current(), ''))
 		->where($qb->expr()->anyOf(
 			$qb->expr()->findInSet('news_render_type', '0'),
 			$qb->expr()->findInSet('news_render_type', 1)

@@ -124,7 +124,7 @@ function init()
 	{
 		$view = 25;
 	}
-	$page = (varset($_GET['p']) ? $_GET['p'] : 1);
+	$page = max(1, (int) varset($_GET['p'], 1));
 	$threadFrom = ($page - 1) * $view;
 
 
@@ -335,7 +335,7 @@ function init()
 	$modArray = $forum->forumGetMods();
 	foreach($modArray as $user)
 	{
-		$modUser[] = "<a href='" . e107::getUrl()->create('user/profile/view', $user) . "'>" . $user['user_name'] . "</a>";
+		$modUser[] = "<a href='" . e107::getUrl()->create('user/profile/view', $user) . "'>" . e107::getParser()->attributeValue($user['user_name']) . "</a>";
 	}
 
 
@@ -373,7 +373,7 @@ function init()
 		{
 			if($thread_info['thread_options'])
 			{
-				$thread_info['thread_options'] = unserialize($thread_info['thread_options']);
+				$thread_info['thread_options'] = e107::unserialize($thread_info['thread_options']);
 			}
 			else
 			{
@@ -451,7 +451,7 @@ function init()
 	if($forum->prefs->get('enclose'))
 	{
 // $forum_view_subs????
-		$caption = varset($FORUM_VIEW_CAPTION) ? $tp->parseTemplate($FORUM_VIEW_CAPTION, true, $sc) : $forum->prefs->get('title');
+		$caption = varset($FORUM_VIEW_CAPTION) ? $tp->parseTemplate($FORUM_VIEW_CAPTION, true, $sc) : $tp->toHTML($forum->prefs->get('title'), false, 'TITLE,scparse_off,defs_off');
 
 		$ns->tablerender($caption, $forum_view_start . /*$forum_view_subs.*/ $forum_view_forum . $forum_view_end, 'forum-viewforum');
 	}

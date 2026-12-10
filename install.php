@@ -415,10 +415,7 @@ if($installState['mode'] === 'installed' && !isset($_GET['create_tables']))
 
 $GLOBALS['e_install_token'] = $installState['token'];
 
-// Same-browser convenience: when no signed state is posted (e.g. the admin
-// returned to the installer), fall back to the resume cookie. It is still only
-// trusted after signature verification, exactly like the posted field.
-if(!isset($_POST['previous_steps']) && isset($_COOKIE['e107install_state']))
+if(!isset($_POST['previous_steps']) && isset($_COOKIE['e107install_state']) && varset($_SERVER['REQUEST_METHOD']) === 'GET')
 {
 	$_POST['previous_steps'] = $_COOKIE['e107install_state'];
 }
@@ -1019,10 +1016,6 @@ return [
 		$this->stage = 2;
 		installLog::add('Stage 2 started');
 
-		if(!empty($_POST['language']))
-		{
-			$this->previous_steps['language'] = $_POST['language'];
-		}
 		$this->template->SetTag("installation_heading", LANINS_001);
 		$this->template->SetTag("stage_pre", LANINS_002);
 		$this->template->SetTag("stage_num", LANINS_021);
@@ -1243,7 +1236,7 @@ return [
 			{
 				$success = FALSE;
 				$e_forms->start_form("versions", $_SERVER['PHP_SELF'].($_SERVER['QUERY_STRING'] === "debug" ? "?debug" : ""));
-				$page_content = LANINS_041.nl2br("\n\n<b>".LANINS_083."\n</b><i>".$sql->getLastErrorText()."</i>");
+				$page_content = LANINS_041.nl2br("\n\n<b>".LANINS_083."\n</b><i>".self::asText($sql->getLastErrorText())."</i>");
 				
 				$alertType = 'error';
 			}
@@ -1287,7 +1280,7 @@ return [
 					else 
 					{
 						$success = false;
-						$page_content .= "<br /><br />".LANINS_043.nl2br("\n\n<b>".LANINS_083."\n</b><i>".e107::getDb()->getLastErrorText()."</i>");
+						$page_content .= "<br /><br />".LANINS_043.nl2br("\n\n<b>".LANINS_083."\n</b><i>".self::asText(e107::getDb()->getLastErrorText())."</i>");
 					}
 						
 				}
@@ -1312,7 +1305,7 @@ return [
 					$page_content .= (empty($this->previous_steps['mysql']['createdb'])) ? LANINS_129 : LANINS_043;
 
 
-					$page_content .= nl2br("\n\n<b>".LANINS_083."\n</b><i>".e107::getDb()->getLastErrorText()."</i>");
+					$page_content .= nl2br("\n\n<b>".LANINS_083."\n</b><i>".self::asText(e107::getDb()->getLastErrorText())."</i>");
 				}
 				else
 				{
@@ -1488,7 +1481,7 @@ return [
 				
 				<tr>
 					<td>MySQL</td>
-					<td>{$mysql_note}</td>
+					<td>".self::asText($mysql_note)."</td>
 					<td class='{$mysqlColor}'>{$mysql_help}</td>
 				</tr>";
 
@@ -1595,7 +1588,7 @@ return [
 				<tr>
 					<td><label for='email'>".LANINS_080."</label>".HELPICON."<span class='field-help'>".LANINS_081."</span></td>
 					<td>
-						<input class='form-control' type='text' name='email' size='30' id='email' required='required' placeholder='admin@mysite.com' value='".(isset($this->previous_steps['admin']['email']) ? $this->previous_steps['admin']['email'] : '')."' maxlength='100' />
+						<input class='form-control' type='text' name='email' size='30' id='email' required='required' placeholder='admin@mysite.com' value='".(isset($this->previous_steps['admin']['email']) ? self::asText($this->previous_steps['admin']['email']) : '')."' maxlength='100' />
 					
 					</td>
 				</tr>
@@ -1620,6 +1613,15 @@ return [
 	 *
 	 * @return string|null HTML form of stage 6.
 	 */
+	/**
+	 * @param string $text
+	 * @return string $text encoded for HTML, leaving the entities it already holds alone
+	 */
+	private static function asText($text)
+	{
+		return htmlspecialchars($text, ENT_QUOTES, 'UTF-8', false);
+	}
+
 	private function stage_6()
 	{
 		global $e_forms;
@@ -1717,7 +1719,7 @@ return [
 				<tr>
 					<td><label for='sitename'>".LANINS_107."</label></td>
 					<td>
-						<input class='form-control' type='text' autofocus placeholder=\"".LANINS_108."\" required='required' name='sitename' id='sitename' size='30' value='".(vartrue($_POST['sitename']) ? $_POST['sitename'] : "")."' maxlength='60' />
+						<input class='form-control' type='text' autofocus placeholder=\"".LANINS_108."\" required='required' name='sitename' id='sitename' size='30' value='".(vartrue($_POST['sitename']) ? $tp->toAttribute($_POST['sitename'], true) : "")."' maxlength='60' />
 					</td>
 				</tr>
 
@@ -2179,6 +2181,11 @@ return [
 	{
 		installLog::add('Starting configuration import');
 
+		if($this->settleLanguage())
+		{
+			installLog::add('The language asked for is not one the installer offers, so the site is installed in English.', 'warn');
+		}
+
 		// PRE-CONFIG start - create and register blank config instances - do not load!
 		$config_aliases = array(
 			'core',
@@ -2523,10 +2530,7 @@ return [
 			$this->previous_steps['language'] = $_POST['language'];
 		}		
 
-		if(!isset($this->previous_steps['language']))
-		{
-			$this->previous_steps['language'] = "English";
-		}
+		$this->settleLanguage();
 
 		include_lan($this->e107->e107_dirs['LANGUAGES_DIRECTORY'].$this->previous_steps['language']."/lan_installer.php");
 		// $this->lan_file = "{$this->e107->e107_dirs['LANGUAGES_DIRECTORY']}{$this->previous_steps['language']}/lan_installer.php";
@@ -2542,6 +2546,23 @@ return [
 		// {
 		//		$this->raise_error("Fatal: Could not get valid language file for installation.");
 		// }
+	}
+
+	/**
+	 * Keep the chosen language only when {@see e_install::get_languages()} offers it, else use English.
+	 *
+	 * @return bool whether the chosen language was replaced
+	 */
+	private function settleLanguage()
+	{
+		if(in_array(varset($this->previous_steps['language']), $this->get_languages(), true))
+		{
+			return false;
+		}
+
+		$this->previous_steps['language'] = "English";
+
+		return true;
 	}
 
 	/**
@@ -2718,7 +2739,7 @@ return [
 
 		if(!$link)
 		{
-			return nl2br(LANINS_084."\n\n<b>".LANINS_083."\n</b><i>".$sql->getLastErrorText()."</i>");
+			return nl2br(LANINS_084."\n\n<b>".LANINS_083."\n</b><i>".self::asText($sql->getLastErrorText())."</i>");
 		}
 
 		installLog::add("DB Connection made");
@@ -2728,7 +2749,7 @@ return [
 		$db_selected = $sql->database($this->previous_steps['mysql']['db'],$this->previous_steps['mysql']['prefix']);
 		if(!$db_selected)
 		{
-			return nl2br(LANINS_085." '{$this->previous_steps['mysql']['db']}'\n\n<b>".LANINS_083."\n</b><i>".e107::getDb()->getLastErrorText()."</i>");
+			return nl2br(LANINS_085." '{$this->previous_steps['mysql']['db']}'\n\n<b>".LANINS_083."\n</b><i>".self::asText(e107::getDb()->getLastErrorText())."</i>");
 		}
 
 		installLog::add("DB Database Selected");
@@ -2766,7 +2787,7 @@ return [
 			if (!$this->dbqry($sql_table))
 			{
 				installLog::add("Query Failed in ".$filename." : ".$sql_table, 'error');
-				return nl2br(LANINS_061."\n\n<b>".LANINS_083."\n</b><i>".e107::getDb()->getLastErrorText()."</i>");
+				return nl2br(LANINS_061."\n\n<b>".LANINS_083."\n</b><i>".self::asText(e107::getDb()->getLastErrorText())."</i>");
 			}
 		}
 

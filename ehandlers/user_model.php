@@ -1348,6 +1348,7 @@ class e_user_model extends e_admin_model
 	 */
 	public function load($user_id = 0, $force = false)
 	{
+		$user_id = intval($user_id);
 		$qry = "SELECT u.*, ue.* FROM #user AS u LEFT JOIN #user_extended as ue ON u.user_id=ue.user_extended_id WHERE u.user_id={ID}";
 		$this->setParam('db_query', $qry);
 		parent::load($user_id, $force);
@@ -1472,7 +1473,7 @@ class e_user_model extends e_admin_model
 	 */
 	public function addClass($userClassId=null)
 	{
-		if(empty($userClassId))
+		if(empty($userClassId) || !e107::getUserClass()->takesMembers($userClassId))
 		{
 			return false;
 		}
@@ -2033,7 +2034,7 @@ class e_user extends e_user_model
 		if($this->isUser()) return true;
 		
 		$userlogin = new userlogin();
-		$userlogin->loginProvider($xup);
+		$loginSuccess = $userlogin->loginProvider($xup);
 
 		$userdata  = $userlogin->getUserData();
 
@@ -2043,7 +2044,12 @@ class e_user extends e_user_model
 		}
 		
 		$this->setSessionData(true)->setData($userdata);
-			
+
+		if ($loginSuccess === false)
+		{
+			return false;
+		}
+
 		e107::getEvent()->trigger('user_xup_login', $userdata);
 
 		return $this->isUser();
@@ -2980,7 +2986,7 @@ class e_user_extended_model extends e_admin_model
 		$ftype = $structure_model->getValue('type') == 6 ? 'integer' : 'string';
 
 		// 0- field control (html) attributes;1 - regex; 2 - validation error msg;
-		$parms = explode('^,^', $structure_model->getValue('parms'));
+		$parms = array_pad(explode('^,^', (string) $structure_model->getValue('parms')), 3, '');
 
 		// validaton rules
 		$vtype = $parms[1] ? 'regex' : $ftype;
@@ -3377,7 +3383,7 @@ class e_user_pref extends e_front_model
 			if(!empty($data))
 			{
 				// BC
-				$data = strpos($data, "array") === 0 ? e107::unserialize($data) : unserialize($data);
+				$data = e107::unserialize($data);
 				if(!$data) $data = array();
 			}
 			else $data = array();

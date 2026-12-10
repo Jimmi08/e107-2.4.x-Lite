@@ -204,7 +204,7 @@ class e107_db_debug
 
 
 		/**
-		 * @param $query
+		 * @param string|array $query a statement, or a prepared one as its PREPARE text and BIND values
 		 * @param $rli
 		 * @param $origQryRes
 		 * @param $aTrace
@@ -224,6 +224,10 @@ class e107_db_debug
 			//  global $sql;
 			$sql = e107::getDb($rli);
 
+			$prepared = is_array($query);
+			$bound = $prepared && isset($query['BIND']) ? $query['BIND'] : null;
+			$query = $prepared ? (string) varset($query['PREPARE']) : (string) $query;
+
 			// Explain the query, if possible...
 			list($qtype, $args) = explode(" ", ltrim($query), 2);
 
@@ -232,7 +236,7 @@ class e107_db_debug
 			$bExplained = false;
 			$ExplainText = '';
 			// Note the subtle bracket in the second comparison! Also, strcasecmp() returns zero on match
-			if(!strcasecmp($qtype, 'SELECT') || !strcasecmp($qtype, '(SELECT'))
+			if(!$prepared && (!strcasecmp($qtype, 'SELECT') || !strcasecmp($qtype, '(SELECT')))
 			{    // It's a SELECT statement - explain it
 				// $rli should always be set by caller
 				//	$sQryRes = (is_null($rli) ? mysql_query("EXPLAIN {$query}") :  mysql_query("EXPLAIN {$query}", $rli));
@@ -262,9 +266,9 @@ class e107_db_debug
 			$t = &$this->aSQLdetails[$dbQryCount];
 			$t['marker'] = $this->curTimeMark;
 			$t['caller'] = "$sCallingFile($sCallingLine)";
-			$t['query'] = $query;
+			$t['query'] = $prepared ? 'PREPARE: ' . $this->text($query) . '<br />BIND:' . print_a($bound, true) : $this->text($query);
 			$t['ok'] = ($sQryRes !== false);
-			$t['error'] = $sQryRes ? '' : $sql->getLastErrorText(); // mysql_error();
+			$t['error'] = $sQryRes ? '' : $this->text($sql->getLastErrorText());
 			$t['nFields'] = $nFields;
 			$t['time'] = $mytime;
 
@@ -311,10 +315,19 @@ class e107_db_debug
 			return null;
 		}
 
+	/**
+	 * @param string $value
+	 * @return string the value as HTML text
+	 */
+	private function text($value)
+	{
+		return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+	}
+
 
 	/**
 	 * @param $force
-	 * @return false|string
+	 * @return false|string false for anyone but a main administrator, whatever $force says
 	 */
 	function Show_SQL_Details($force = false)
 	{
@@ -323,7 +336,7 @@ class e107_db_debug
 		//
 		// Show stats from aSQLdetails array
 		//
-		if(!E107_DBG_SQLQUERIES && !E107_DBG_SQLDETAILS && ($force === false))
+		if((!E107_DBG_SQLQUERIES && !E107_DBG_SQLDETAILS && ($force === false)) || !e107::getUser()->isMainAdmin())
 		{
 			return false;
 		}
@@ -924,6 +937,57 @@ class e107_db_debug
 		}
 
 	/**
+	 * @return string the rows listing the e107 object, where E_DEV asks for it, and each registry entry
+	 */
+	private function objectRows()
+		{
+
+			$e107 = e107::getInstance();
+			$text = '';
+
+			if($_SERVER['E_DEV'] == 'true')
+			{
+				$text .= "
+				<tr>
+					<th colspan='2'><h2>e107 Object</h2></td>
+				</tr>";
+
+					foreach($e107 as $key=>$val)
+					{
+						$text .= "
+						<tr>
+							<td>".$key."</td>
+							<td><pre>" . htmlspecialchars(print_r($val, true)) . "</pre></td>
+						</tr>";
+					}
+			}
+
+			$text .= "
+			<tr>
+				<th colspan='2'><h2>Registry</h2></td>
+			</tr>";
+
+			$regis = e107::getRegistry('_all_');
+			ksort($regis);
+			$c = 0;
+			foreach($regis as $key=>$val)
+			{
+				$id = "view-registry-".$c;
+
+				$text .= "<tr>
+				<td>".$key."</td>
+				<td><a href='#".$id."' class='btn btn-sm btn-default e-expandit'>View</a><div id='".$id."' class='e-hideme'>" . print_a($val,true). "</div></td>
+				</tr>";
+				$c++;
+
+			}
+
+			return $text;
+		}
+
+	/**
+	 * Lists the e107 object and the registry only for a main administrator.
+	 *
 	 * @param $force
 	 * @return false|string
 	 */
@@ -936,7 +1000,6 @@ class e107_db_debug
 			}
 
 
-			$e107 = e107::getInstance();
 			$sql = e107::getDb();
 
 			$text = "<table class='table table-striped table-condensed debug-footer' style='width:100%'>
@@ -988,41 +1051,9 @@ class e107_db_debug
 			
 			
 ";
-			if($_SERVER['E_DEV'] == 'true')
+			if(e107::getUser()->isMainAdmin())
 			{
-				$text .= "
-				<tr>
-					<th colspan='2'><h2>e107 Object</h2></td>
-				</tr>";
-
-					foreach($e107 as $key=>$val)
-					{
-						$text .= "
-						<tr>
-							<td>".$key."</td>
-							<td><pre>" . htmlspecialchars(print_r($val, true)) . "</pre></td>
-						</tr>";
-					}
-			}
-
-			$text .= "
-			<tr>
-				<th colspan='2'><h2>Registry</h2></td>
-			</tr>";
-
-			$regis = e107::getRegistry('_all_');
-			ksort($regis);
-			$c = 0;
-			foreach($regis as $key=>$val)
-			{
-				$id = "view-registry-".$c;
-
-				$text .= "<tr>
-				<td>".$key."</td>
-				<td><a href='#".$id."' class='btn btn-sm btn-default e-expandit'>View</a><div id='".$id."' class='e-hideme'>" . print_a($val,true). "</div></td>
-				</tr>";
-				$c++;
-
+				$text .= $this->objectRows();
 			}
 
 			$text .= "

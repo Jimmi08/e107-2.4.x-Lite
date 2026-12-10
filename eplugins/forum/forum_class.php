@@ -11,6 +11,7 @@
 */
 
 use e107\Database\SqlFragment;
+use e107\System\ExecutionLimit;
 
 // TODO LAN
 
@@ -1050,7 +1051,7 @@ class e107forum
 	 *
 	 * Cached under forum_perms, keyed on the language and the caller's
 	 * userclass list. The forum admin's create, update and delete hooks clear
-	 * it; nothing else invalidates it.
+	 * it, and so does the plugin's upgrade; nothing else invalidates it.
 	 *
 	 * @return array permission type => forum ids, plus a "<type>_list" string
 	 */
@@ -1074,10 +1075,10 @@ class e107forum
 	/**
 	 * The forum ids whose $type class column admits this caller.
 	 *
-	 * The list holds the id of every forum whose own class column admits the
-	 * caller and whose parent row's column admits them too, plus the ids of
-	 * those parent rows, so a category containing at least one permitted forum
-	 * is a member of the list in its own right.
+	 * The list holds the id of every forum that
+	 * forum_attachments::readableForumRows() admits the caller to, plus the id
+	 * of the row each sits in, so a category containing at least one permitted
+	 * forum is a member of the list in its own right.
 	 *
 	 * A sub-forum is in the view list only while its forum is, at any depth; its posting classes are its own.
 	 *
@@ -1712,7 +1713,7 @@ class e107forum
 		{
 			if(trim($tmp['thread_options']) != '')
 			{
-				$tmp['thread_options'] = unserialize($tmp['thread_options']);
+				$tmp['thread_options'] = e107::unserialize($tmp['thread_options']);
 			}
 
 			$tmp['thread_sef'] = eHelper::title2sef($tmp['thread_name'],'dashl');
@@ -2049,7 +2050,7 @@ class e107forum
 					}
 					foreach($parentList as $id)
 					{
-						set_time_limit(60);
+						ExecutionLimit::extend(60);
 						$this->forumUpdateLastpost('forum', $id, $updateThreads);
 					}
 				}
@@ -2069,7 +2070,7 @@ class e107forum
 						->fetchEach();
 					foreach ($threadRows as $row)
 					{
-						set_time_limit(60);
+						ExecutionLimit::extend(60);
 						$this->forumUpdateLastpost('thread', $row['thread_id']);
 					}
 				}
@@ -2474,7 +2475,7 @@ class e107forum
 
 
 	/**
-	 * The user classes a thread is read through: its forum's and that forum's category's, and the same of every forum a sub-forum sits in.
+	 * The user classes a thread is read through: its forum's, and those of every forum and category above it.
 	 *
 	 * @param int $threadId
 	 * @return int[]|false the classes, or false when the thread names no forum
@@ -2489,31 +2490,50 @@ class e107forum
 
 		$forumId = empty($thread) ? 0 : (int) $thread['thread_forum_id'];
 		$classes = array();
-		$seen = array();
+		$rows = array();
+		$expanded = array();
+		// Each entry: a forum or category id, and whether it has to sit in another row.
+		$pending = ($forumId === 0) ? array() : array(array($forumId, true));
 
-		while($forumId !== 0 && !isset($seen[$forumId]))
+		while($pending !== array())
 		{
-			$seen[$forumId] = true;
+			list($forumId, $inAnotherRow) = array_shift($pending);
 
-			$qb = e107::getDb()->createQueryBuilder();
-			$row = $qb->selectAs('f.forum_class', 'forum_class')->selectAs('fp.forum_class', 'parent_class')
-				->selectAs('f.forum_sub', 'forum_sub')
-				->from('forum', 'f')
-				->innerJoin('forum', 'fp', $qb->expr()->compareColumns('f.forum_parent', 'fp.forum_id'))
-				->where('f.forum_id', $forumId)
-				->fetchRow();
+			if(!isset($rows[$forumId]))
+			{
+				$rows[$forumId] = e107::getDb()->createQueryBuilder()
+					->select('forum_class', 'forum_parent', 'forum_sub')->from('forum')
+					->where('forum_id', $forumId)
+					->fetchRow();
+			}
 
-			if(empty($row))
+			$row = $rows[$forumId];
+
+			if(empty($row) || ($inAnotherRow && (int) $row['forum_parent'] === 0))
 			{
 				return false;
 			}
 
+			if(isset($expanded[$forumId]))
+			{
+				continue;
+			}
+
+			$expanded[$forumId] = true;
 			$classes[] = (int) $row['forum_class'];
-			$classes[] = (int) $row['parent_class'];
-			$forumId = (int) $row['forum_sub'];
+
+			if((int) $row['forum_parent'] !== 0)
+			{
+				$pending[] = array((int) $row['forum_parent'], false);
+
+				if((int) $row['forum_sub'] !== 0)
+				{
+					$pending[] = array((int) $row['forum_sub'], true);
+				}
+			}
 		}
 
-		return ($forumId !== 0 || $classes === array()) ? false : array_values(array_unique($classes));
+		return ($classes === array()) ? false : array_values(array_unique($classes));
 	}
 
 
@@ -2571,6 +2591,9 @@ class e107forum
 	 * of every one. That is narrower than checkPerm(), which would grant either
 	 * to a row carrying the id literally, and deliberately so.
 	 *
+	 * A negative id, the admin's "not a member of" choice, answers every user the
+	 * positive id does not, as the forum's own read of the class does.
+	 *
 	 * @param QueryBuilder $qb the query the user is aliased u in
 	 * @param int $classId
 	 * @return SqlFragment
@@ -2588,6 +2611,11 @@ class e107forum
 		if($classId === e_UC_GUEST || $classId === e_UC_NOBODY)
 		{
 			return $qb->raw('1=0');
+		}
+
+		if($classId < 0)
+		{
+			return $expr->not($this->trackClassHeld($qb, -$classId));
 		}
 
 		$terms = array($expr->regexp('u.user_class',
@@ -3093,7 +3121,7 @@ class e107forum
 				->fetchAll();
 			foreach($flist as $f)
 			{
-				set_time_limit(60);
+				ExecutionLimit::extend(60);
 				$this->forumUpdateCounts($f['forum_id'], $recalcThreads);
 			}
 			return;
@@ -3108,7 +3136,7 @@ class e107forum
 			->where('forum_id', $forumId)->execute();
 		if($recalcThreads == true)
 		{
-			set_time_limit(60);
+			ExecutionLimit::extend(60);
 			$tlist = $sql->createQueryBuilder()
 				->select('post_thread')->selectAggregate('COUNT', 'post_thread', 'replies')->from('forum_post')
 				->where('post_forum', $forumId)->groupBy('post_thread')
@@ -3187,7 +3215,7 @@ class e107forum
 		$tp = e107::getParser();
 		$frm = e107::getForm();
 
-		$forumTitle = e107::pref('forum','title', LAN_PLUGIN_FORUM_NAME);
+		$forumTitle = $tp->toHTML(e107::pref('forum','title', LAN_PLUGIN_FORUM_NAME), false, 'TITLE,scparse_off,defs_off');
 		
 //--		global $FORUM_CRUMB, $forumInfo, $threadInfo, $thread;
 //--		global $BREADCRUMB,$BACKLINK;  // Eventually we should deprecate BACKLINK

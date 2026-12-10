@@ -515,7 +515,7 @@ class news {
 
 		$cacheString = 'nq_news_grid_menu_'.md5(serialize($parm));
 
-		$cached = e107::getCache()->retrieve($cacheString);
+		$cached = e107::getCache()->retrieve($cacheString, e_news_item::cacheAge(e107::getCache(), e107::getDb()));
 
 		if(false === $cached)
 		{
@@ -535,7 +535,7 @@ class news {
 
 			if(isset($parms['caption'][e_LANGUAGE]))
 			{
-				$parms['caption'] = $parms['caption'][e_LANGUAGE];
+				$parms['caption'] = e107::getParser()->toHTML($parms['caption'][e_LANGUAGE], false, 'TITLE,scparse_off,defs_off');
 			}
 
 			if(!empty($parms['caption']) && is_string($parms['caption']) && defined($parms['caption']))
@@ -726,20 +726,102 @@ class e_news_item extends e_front_model
 	{
 		
 		$id = intval($id);
-		$nobody_regexp = "'(^|,)(".str_replace(",", "|", e_UC_NOBODY).")(,|$)'";
-		$rule = \e107\Userclass\Membership::current()->predicate('n.news_class');
+		$rule = self::visibleTo(\e107\Userclass\Membership::current());
 
 	  	$query = "SELECT n.*, u.user_id, u.user_name, u.user_customtitle, u.user_image, nc.category_id, nc.category_name, nc.category_sef, nc.category_icon FROM #news AS n
 		LEFT JOIN #user AS u ON n.news_author = u.user_id
 		LEFT JOIN #news_category AS nc ON n.news_category = nc.category_id
-		WHERE n.news_id={$id} AND ".$rule->getSql()." AND NOT (n.news_class REGEXP ".$nobody_regexp.")
-		AND n.news_start < ".time()." AND (n.news_end=0 || n.news_end>".time().")";
+		WHERE n.news_id = {ID} AND ".$rule->getSql();
 
 		$this->setParam('db_query', $query);
 		$this->setParam('db_params', $rule->getParameters());
 
 		parent::load($id, $force);
 		return $this;
+	}
+
+	/**
+	 * The news rows $membership may read now: started, not yet ended, admitted by their class and not set to No One.
+	 *
+	 * @param \e107\Userclass\Membership $membership
+	 * @param string $alias the news table's alias in the query, '' when it has none
+	 * @return \e107\Database\SqlFragment
+	 * @throws InvalidArgumentException when $alias is not a table alias
+	 */
+	public static function visibleTo(\e107\Userclass\Membership $membership, $alias = 'n')
+	{
+		$prefix = ($alias === '') ? '' : $alias.'.';
+		$rule = $membership->predicate($prefix.'news_class');
+		$params = $rule->getParameters();
+		$start = \e107\Database\IdentifierFilter::identifier($prefix.'news_start');
+		$end = \e107\Database\IdentifierFilter::identifier($prefix.'news_end');
+		$class = \e107\Database\IdentifierFilter::identifier($prefix.'news_class');
+		$time = time();
+
+		return \e107\Database\SqlFragment::raw(
+			$start.' < '.\e107\Database\SqlFragment::placeholders(array($time), $params)
+			.' AND ('.$end.' = 0 OR '.$end.' > '.\e107\Database\SqlFragment::placeholders(array($time), $params).')'
+			.' AND '.$rule->getSql()
+			.' AND NOT ('.$class.' REGEXP '.\e107\Database\SqlFragment::placeholders(array('(^|,)'.e_UC_NOBODY.'(,|$)'), $params).')',
+			$params
+		);
+	}
+
+	/**
+	 * The news rows a visitor in $classes may read now, as {@see e_news_item::visibleTo()} gives them for that membership.
+	 *
+	 * Pass USERCLASS_LIST for the visitor of the current request.
+	 * The condition holds the current time, so build it afresh for each query.
+	 * Hand the fragment to a seam that binds its values: {@see \e107\Database\QueryBuilder::where()}, or getSql() with getParameters(); concatenated into SQL text, its placeholders stay unbound and the query fails.
+	 * In 2.3.x it returns SQL text instead, and a stored class value other than ids and id lists, such as an "all but" entry or a blank, can be read differently there.
+	 *
+	 * @param string $classes the visitor's class ids, comma-separated as USERCLASS_LIST holds them
+	 * @param string $alias the news table's alias in the query, '' when it has none
+	 * @return \e107\Database\SqlFragment
+	 * @throws InvalidArgumentException when $classes holds anything but class ids, or $alias is not a table alias
+	 */
+	public static function visibleToClasses($classes, $alias = 'n')
+	{
+		return self::visibleTo(\e107\Userclass\Membership::fromList($classes), $alias);
+	}
+
+	/**
+	 * Minutes a cached rendering of news items may have been kept, for {@see ecache::retrieve()}: none written before a minute had passed since the clock last started or ended an item.
+	 *
+	 * Runs two queries on $db while $cache is on, and none while it is off.
+	 * The age is below zero, down to -1, for the minute after a start or end date passes, so that every entry is refused.
+	 *
+	 * @param ecache $cache the cache the rendering is read from
+	 * @param e_db $db the connection the news table is read through
+	 * @param int|float|false $maximumAge the caller's own limit in minutes, false for none
+	 * @return int|float|false
+	 */
+	public static function cacheAge(ecache $cache, e_db $db, $maximumAge = false)
+	{
+		if(!$cache->UserCacheActive)
+		{
+			return $maximumAge;
+		}
+
+		$now = time();
+		$started = (int) $db->createQueryBuilder()
+			->selectAggregate('MAX', 'news_start')->from('news')
+			->where('news_start', '>', 0)->where('news_start', '<', $now)
+			->fetchOne();
+		$ended = (int) $db->createQueryBuilder()
+			->selectAggregate('MAX', 'news_end')->from('news')
+			->where('news_end', '>', 0)->where('news_end', '<=', $now)
+			->fetchOne();
+
+		$changed = max($started > 0 ? $started + 1 : 0, $ended);
+		if($changed === 0)
+		{
+			return $maximumAge;
+		}
+
+		$age = ($now - $changed) / 60 - 1;
+
+		return ($maximumAge === false) ? $age : min($maximumAge, $age);
 	}
 }
 
@@ -858,7 +940,7 @@ class e_news_tree extends e_front_tree_model
 		$limitParts = array_map('intval', explode(',', (string) $db_limit, 2));
 		$db_limit = (count($limitParts) > 1) ? $limitParts[0] . ',' . $limitParts[1] : (string) $limitParts[0];
 
-		$query = "SELECT  SQL_CALC_FOUND_ROWS n.*, u.user_id, u.user_name, u.user_customtitle, u.user_image, nc.category_id, nc.category_name, nc.category_sef, nc.category_icon FROM #news AS n
+		$query = "SELECT  ".($this->getParam('nocount') ? '' : 'SQL_CALC_FOUND_ROWS ')."n.*, u.user_id, u.user_name, u.user_customtitle, u.user_image, nc.category_id, nc.category_name, nc.category_sef, nc.category_icon FROM #news AS n
 			LEFT JOIN #user AS u ON n.news_author = u.user_id
 			LEFT JOIN #news_category AS nc ON n.news_category = nc.category_id
 			{$where}
@@ -875,23 +957,16 @@ class e_news_tree extends e_front_tree_model
 	 *
 	 * @param mixed $category_id
 	 * @param boolean $force
-	 * @param array $params DB query parameters
+	 * @param array $params as {@see e_news_tree::loadJoin()} takes them; db_where narrows the active items and db_params binds its placeholders
 	 * @return e_news_tree
 	 */
 	public function loadJoinActive($category_id = 0, $force = false, $params = array())
 	{
 		$where = vartrue($params['db_where']);
-		
-		$nobody_regexp = "'(^|,)(".str_replace(",", "|", e_UC_NOBODY).")(,|$)'";
-		$time = time();
-		$rule = \e107\Userclass\Membership::current()->predicate('n.news_class');
-		
-		$where .= ($where ? ' AND ' : '')."n.news_start < {$time} AND (n.news_end=0 || n.news_end>{$time})
-			AND ".$rule->getSql()." AND NOT (n.news_class REGEXP ".$nobody_regexp.")
-		";
-		
-		$params['db_where'] = $where;
-		$params['db_params'] = $rule->getParameters();
+		$rule = e_news_item::visibleTo(\e107\Userclass\Membership::current());
+
+		$params['db_where'] = ($where ? '('.$where.') AND ' : '').$rule->getSql();
+		$params['db_params'] = array_merge((array) varset($params['db_params'], array()), $rule->getParameters());
 
 		$this->_cache_string = null; // disable sys cache, otherwise we get a new cache file every time the time() changes.
 		
@@ -988,7 +1063,7 @@ class e_news_tree extends e_front_tree_model
 
 				if(!empty($parms['caption'][e_LANGUAGE]))
 				{
-					$caption = $parms['caption'][e_LANGUAGE];
+					$caption = e107::getParser()->toHTML($parms['caption'][e_LANGUAGE], false, 'TITLE,scparse_off,defs_off');
 				}
 
 				$mod = true === $tablerender ? 'news_latest_menu' : $tablerender;
@@ -1158,15 +1233,12 @@ class e_news_category_tree extends e_front_tree_model
 	public function loadActive($force = false)
 	{
 		
-		$nobody_regexp = "'(^|,)(".str_replace(",", "|", e_UC_NOBODY).")(,|$)'";
-		$time = time();
-		$rule = \e107\Userclass\Membership::current()->predicate('n.news_class');
+		$rule = e_news_item::visibleTo(\e107\Userclass\Membership::current());
 
 			$qry = "
 			SELECT COUNT(n.news_id) AS category_news_count, nc.* FROM #news_category AS nc
 			LEFT JOIN #news AS n ON n.news_category=nc.category_id
-			WHERE ".$rule->getSql()." AND NOT (n.news_class REGEXP ".$nobody_regexp.")
-				AND n.news_start < ".$time." AND (n.news_end=0 || n.news_end>".$time.")
+			WHERE ".$rule->getSql()."
 			GROUP BY nc.category_id
 			ORDER BY nc.category_order ASC
 			";
@@ -1177,10 +1249,10 @@ class e_news_category_tree extends e_front_tree_model
 			->setParam('db_params', $rule->getParameters())
 			->setParam('nocount', true)
 			->setParam('db_debug', false)
-			->setCacheString(true)
 			->setModelTable('news_category');
 		
 		$this->setModelTable('news_category');
+		$this->_cache_string = null;
 		
 		return parent::loadBatch($force);
 	}
@@ -1242,7 +1314,7 @@ class e_news_category_tree extends e_front_tree_model
 
 				if(!empty($parms['caption'][e_LANGUAGE]))
 				{
-					$caption = $parms['caption'][e_LANGUAGE];
+					$caption = e107::getParser()->toHTML($parms['caption'][e_LANGUAGE], false, 'TITLE,scparse_off,defs_off');
 				}
 
 				$mod = true === $tablerender ? 'news_categories_menu' : $tablerender;

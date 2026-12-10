@@ -262,6 +262,11 @@ class mailout_admin extends e_admin_dispatcher
 					
 	);	
 
+	protected $access = array(
+		'recipients/create'	=> e_UC_MAINADMIN,
+		'recipients/edit'	=> e_UC_MAINADMIN,
+	);
+
 	protected $adminMenu = array(
 	//	'makemail/makemail'		=> array('caption'=> LAN_MAILOUT_190, 	'perm' => 'W', 'url'=>e_SELF),
 		'main/list'			=> array('caption'=> LAN_MANAGE, 		'perm'=>  'W'),
@@ -624,7 +629,6 @@ class mailout_main_ui extends e_admin_ui
 		$subjectSitename = ($_POST['testtemplate'] == 'textonly') ? SITENAME : '';
 			
 		$eml = array(
-			'e107_header'	=> USERID,
 			'subject'		=> LAN_MAILOUT_113." ".$subjectSitename.$add,
 			'body'			=> str_replace("[br]", "\n", LAN_MAILOUT_114),
 			'template'		=> vartrue($_POST['testtemplate'],null),
@@ -842,6 +846,8 @@ class mailout_main_ui extends e_admin_ui
 			    'USERID'            => '555',
 				'LOGINNAME'         => 'johnE',
 			    'ACTIVATION_LINK'   => SITEURL.'signup.php?testing-activation',
+			    'ACTIVATION_URL'    => SITEURL.'signup.php?testing-activation',
+			    'SIGNUP_LINK'       => 'testing-activation',
 			    'PASSWORD'          => 'MyPass123',
 			    'NEWSLETTER'        => SITEURL."newsletter/?id=example1234567",
 			    'UNSUBSCRIBE'       => SITEURL."unsubscribe/?id=example1234567"
@@ -853,7 +859,12 @@ class mailout_main_ui extends e_admin_ui
 					->select('*')->from('mail_recipients')
 					->where('mail_detail_id', (int) $id)->where('mail_recipient_id', (int) $user)->setMaxResults(1)
 					->fetchRow();
-				$shortcodes = e107::unserialize(stripslashes($userData['mail_target_info']));
+				$values = empty($userData['mail_target_info']) ? null : e107::unserialize(stripslashes($userData['mail_target_info']));
+
+				if(is_array($values))
+				{
+					$shortcodes = array_merge($values, array_intersect_key($shortcodes, array_flip(array('ACTIVATION_LINK', 'ACTIVATION_URL', 'SIGNUP_LINK', 'PASSWORD'))));
+				}
 			}
 
 			if(!isset($shortcodes['MAILREF']))
@@ -958,7 +969,11 @@ class mailout_main_ui extends e_admin_ui
 		{
 			if(in_array($k, $this->mailOtherFields))
 			{
-				$other[$k] = $v;		
+				if(is_string($v))
+				{
+					$other[$k] = $v;
+				}
+
 				unset($ret[$k]);
 			}
 		}
@@ -1854,7 +1869,6 @@ class mailout_recipients_ui extends e_admin_ui
 			'mail_status' 			=> array('title' => LAN_MAILOUT_138, 'type'=>'method', 'filter'=>true, 'data'=>'int', 'thclass' => 'left', 'class'=>'left', 'writeParms'=>''),
 			'mail_detail_id' 		=> array('title' => LAN_MAILOUT_137, 'type'=>'dropdown', 'filter'=>true),
 			'mail_send_date' 		=> array('title' => LAN_MAILOUT_139,  'type'=>'datestamp', 'proc' => 'sdatetime'),
-			'mail_target_info'		=> array('title' => LAN_MAILOUT_148, 'proc' => 'array'),
 			'options' 				=> array('title' => LAN_OPTIONS, 'type'=>'method',  'width'=>'10%', 'forced' => TRUE)
 		);
 	

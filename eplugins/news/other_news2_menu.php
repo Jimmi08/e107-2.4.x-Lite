@@ -20,7 +20,7 @@ if (!defined('e107_INIT')) { exit; }
 
 
 // Load Data
-if($cacheData = e107::getCache()->retrieve("nq_othernews2"))
+if($cacheData = e107::getCache()->retrieve("nq_othernews2", e_news_item::cacheAge(e107::getCache(), e107::getDb())))
 {
 	echo $cacheData;
 	return;
@@ -31,6 +31,8 @@ require_once(e_HANDLER."news_class.php");
 unset($text);
 global $OTHERNEWS2_STYLE;
 $ix = new news;
+$template = array('start' => '', 'end' => '', 'caption' => '');
+$itemStyle = $OTHERNEWS2_STYLE;
 
 if(!empty($parm))
 {
@@ -44,7 +46,7 @@ if(!empty($parm))
 	}
 }
 
-if(!$OTHERNEWS2_STYLE) 
+if(!$itemStyle)
 {
 	if(THEME_LEGACY !== true) // v2.x
 	{
@@ -54,7 +56,7 @@ if(!$OTHERNEWS2_STYLE)
 		}
 
 		$template = e107::getTemplate('news', 'news_menu', 'other2', true, true);
-		$OTHERNEWS2_STYLE = $template['item'];
+		$itemStyle = $template['item'];
 
 		if(!empty($parms['caption']))
 		{
@@ -72,10 +74,6 @@ if(!$OTHERNEWS2_STYLE)
 	}
 	else //v1.x
 	{
-		$template['start'] = '';
-		$template['end'] = '';	
-
-
 		if(!empty($parms['caption']))
 		{
 			$template['caption'] =  e107::getParser()->toHTML($parms['caption'],true,'TITLE');
@@ -85,7 +83,7 @@ if(!$OTHERNEWS2_STYLE)
 			$template['caption'] = TD_MENU_L2;
 		}
 		
-		$OTHERNEWS2_STYLE = "
+		$itemStyle = "
 		<table class='forumheader3' cellpadding='0' cellspacing='0' style='width:100%'>
 		<tr><td class='caption2' colspan='2' style='padding:3px;text-decoration:none;'>
 		{NEWSCATICON}
@@ -158,15 +156,12 @@ $param['template_key']  = 'news_menu/other2/item';
 $style 					= defset('OTHERNEWS2_CELL','padding:0px;vertical-align:top');
 $nbr_cols 				= defset('OTHERNEWS2_COLS', 1);
 
-$_t = time();
 $qb = e107::getDb()->createQueryBuilder();
 $qb->addSelect(SqlFragment::raw('n.*, u.user_id, u.user_name, u.user_customtitle, nc.category_id, nc.category_name, nc.category_sef, nc.category_icon'))
 	->from('news', 'n')
 	->leftJoin('user', 'u', $qb->expr()->compareColumns('n.news_author', 'u.user_id'))
 	->leftJoin('news_category', 'nc', $qb->expr()->compareColumns('n.news_category', 'nc.category_id'))
-	->where(\e107\Userclass\Membership::current()->predicate('n.news_class'))
-	->where('n.news_start', '<', $_t)
-	->where($qb->expr()->anyOf($qb->expr()->eq('n.news_end', 0), $qb->expr()->gt('n.news_end', $_t)))
+	->where(e_news_item::visibleTo(\e107\Userclass\Membership::current()))
 	->where($qb->expr()->findInSet('n.news_render_type', 3))
 	->orderBy('n.news_datestamp', 'DESC')
 	->setFirstResult(0)->setMaxResults((int) defset('OTHERNEWS2_LIMIT', 5));
@@ -187,7 +182,7 @@ if ($otherNewsRows)
 			$text .= ($t % $nbr_cols == 0) ? "<tr>" : "";
 			$text .= "\n<td style='$style ; width:$wid%;'>\n";
 
-			$text .= $ix->render_newsitem($row, 'return', '', $OTHERNEWS2_STYLE, $param);
+			$text .= $ix->render_newsitem($row, 'return', '', $itemStyle, $param);
 	
 			$text .= "\n</td>\n";
 			if (($t+1) % $nbr_cols == 0) {
@@ -212,7 +207,7 @@ if ($otherNewsRows)
 	{
 		foreach ($otherNewsRows as $row)
 		{
-			$text .= $ix->render_newsitem($row, 'return', '', $OTHERNEWS2_STYLE, $param);
+			$text .= $ix->render_newsitem($row, 'return', '', $itemStyle, $param);
 		}
 	}
 		
