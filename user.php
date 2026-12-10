@@ -14,6 +14,8 @@
  */
 //HCL define('PAGE_NAME', 'Members');
 
+use e107\Http\Request;
+
 require_once("class2.php");
 e107::includeLan(e_LANGUAGEDIR.e_LANGUAGE.'/lan_'.e_PAGE);
 
@@ -48,7 +50,7 @@ $user_list_max = 50;
 
 if(e_AJAX_REQUEST)
 {
-	$q = $full_perms && is_string(varset($_POST['q'])) ? e107::getParser()->filter($_POST['q']) : '';
+	$q = $full_perms ? e107::getParser()->filter(Request::getStringParam($_POST, 'q')) : '';
 
 	if($q !== '')
 	{
@@ -90,25 +92,20 @@ require_once(e_HANDLER."form_handler.php");
 
 if (isset($_POST['delp']))
 {
+	$currentUser = e107::getUser();
 	$tmp = explode(".", e_QUERY);
-	if ($tmp[0]=="self")
+	$photoOwner = ($tmp[0] == "self") ? $currentUser->getId() : (int) varset($tmp[1], 0);
+
+	if ($photoOwner > 0 && ($photoOwner === $currentUser->getId() || $currentUser->checkAdminPerms('4')))
 	{
-		$tmp[1]=USERID;
-	}
-	if (USERID == $tmp[1] || (ADMIN && getperms("4")))
-	{
-		$row = $sql->createQueryBuilder()->select('user_sess')->from('user')
-			->where('user_id', USERID)->fetchRow();
-		@unlink(e_AVATAR_UPLOAD.$row['user_sess']);
 		$sql->createQueryBuilder()->update('user')
-			->set('user_sess', '')->where('user_id', (int) $tmp[1])->execute();
-		e107::redirect(e_SELF."?id.".$tmp[1]);
+			->set('user_sess', '')->where('user_id', $photoOwner)->execute();
+		e107::redirect(e_SELF."?id.".$photoOwner);
 		exit;
 	}
 }
 
 $qs = explode(".", e_QUERY);
-$self_page =($qs[0] == 'id' && intval($qs[1]) == USERID);
 
 if (!defined("USER_WIDTH")){ define("USER_WIDTH","width:95%"); }
 
@@ -134,13 +131,6 @@ $user_shortcodes->legacyTemplate = array(
 
 $user_frm = new form;
 require_once(HEADERF);
-
-if (!$full_perms && !$self_page)
-{
-	$ns->tablerender(LAN_ERROR, "<div style='text-align:center'>".LAN_USER_55."</div>");
-	require_once(FOOTERF);
-	exit;
-}
 
 if (isset($_POST['records']))
 {
@@ -188,6 +178,15 @@ elseif ($records > $user_list_max)
 if (isset($_POST['records']))
 {
 	$from -= $from % $records;
+}
+
+$self_page = isset($id) && $id > 0 && $id === e107::getUser()->getId();
+
+if (!$full_perms && !$self_page)
+{
+	$ns->tablerender(LAN_ERROR, "<div style='text-align:center'>".LAN_USER_55."</div>");
+	require_once(FOOTERF);
+	exit;
 }
 
 if (isset($id))

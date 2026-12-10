@@ -8,6 +8,8 @@
  *
  */
 
+use e107\Http\Request;
+
 require_once("class2.php");
 e107::coreLan('page');
 
@@ -636,7 +638,7 @@ class pageClass
 					'CHAPTER_ICON'			=> $this->chapterIcon($row['chapter_icon']),
 					'CHAPTER_IMAGE'			=> new \e107\Pages\ChapterImage($tp, $row['chapter_image']),
 					'CHAPTER_DESCRIPTION'	=> $tp->toHTML($row['chapter_meta_description'], true,'BODY'),
-					'CHAPTER_BREADCRUMB'	=> !empty($_GET['ch']) ? $frm->breadcrumb($bread) : ''
+					'CHAPTER_BREADCRUMB'	=> (!empty($_GET['ch']) && (empty($row['chapter_parent']) || $this->batch->getBook($row['chapter_parent']))) ? $frm->breadcrumb($bread) : ''
 		);		
 	
 		
@@ -647,7 +649,7 @@ class pageClass
 
 			if($layout == 'panel') // When in 'panel' mode, allow Menus to be rendered while checking menu_class.
 			{
-				$qb->where($visitor->predicate('menu_class'));
+				$qb->where($visitor->predicateOrBlank('menu_class'));
 			}
 			else
 			{
@@ -866,12 +868,14 @@ class pageClass
 		e107::title($metaTitle);
 		e107::meta('twitter:title', $metaTitle);
 
-		if(!empty($this->page['page_metatitle']))
+		$readable = ($this->authorized === true);
+
+		if($readable && !empty($this->page['page_metatitle']))
 		{
 			e107::title(eHelper::formatMetaTitle($this->page['page_metatitle']),true);
 		}
 
-		if(!empty($this->page['page_metakeys']))
+		if($readable && !empty($this->page['page_metakeys']))
 		{
 			e107::meta('keywords', eHelper::formatMetaKeys($this->page['page_metakeys']));
 		}
@@ -881,7 +885,7 @@ class pageClass
 			e107::meta('robots', $this->page['page_metarobots']);
 		}
 
-		if($this->page['page_metadscr'])
+		if($readable && $this->page['page_metadscr'])
 		{
 			$metaDiz = eHelper::formatMetaDescription($this->page['page_metadscr']);
 			define('META_DESCRIPTION', $metaDiz);
@@ -891,14 +895,14 @@ class pageClass
 
 		$tp = e107::getParser();
 
-		if($tp->isImage($this->page['page_metaimage']))
+		if($readable && $tp->isImage($this->page['page_metaimage']))
 		{
 			$mimg = $tp->thumbUrl($this->page['page_metaimage'],'w=1200', false, true);
 			e107::meta('og:image',$mimg);
 			e107::meta('twitter:image', $mimg);
 			e107::meta('twitter:card', 'summary_large_image');
 		}
-		elseif($tp->isImage($this->page['menu_image']))
+		elseif($readable && $tp->isImage($this->page['menu_image']))
 		{
 			$mimg = $tp->thumbUrl($this->page['menu_image'],'w=1200', false, true);
 			e107::meta('og:image',$mimg);
@@ -906,7 +910,7 @@ class pageClass
 			e107::meta('twitter:card', 'summary_large_image');
 		}
 
-		$images = e107::getBB()->getContent('img',$this->pageText);
+		$images = $readable ? e107::getBB()->getContent('img',$this->pageText) : array();
 		foreach($images as $im)
 		{
 			$im = $tp->ampEncode($im);
@@ -1051,7 +1055,7 @@ class pageClass
 
 		// return $this->renderPage($template, $extend);
 		$tmp = $this->renderPage($template, $extend);
-        $this->pageOutput = array('text' => $tmp['text'], 'caption'=>$tmp['caption'], 'mode'=>$tmp['mode'], 'title'=>$tmp['title']);
+        $this->pageOutput = array('text' => $tmp['text'], 'caption'=>$tmp['caption'], 'mode'=>$tmp['mode']);
 	}
 	
 	public function renderPage($template, $vars = null)
@@ -1265,9 +1269,7 @@ class pageClass
 
 		if(isset($_POST['submit_page_pw']))
 		{
-			$submitted = varset($_POST['page_pw']);
-
-			if(is_string($submitted) && hash_equals((string) $page_password, $submitted))
+			if(hash_equals((string) $page_password, Request::getStringParam($_POST, 'page_pw')))
 			{
 				$this->setPageCookie();
 				$this->authorized = true;
@@ -1283,8 +1285,7 @@ class pageClass
 			// TODO - e_COOKIE
 			$cookiename = $this->getCookieName();
 
-			if(isset($_COOKIE[$cookiename]) && is_string($_COOKIE[$cookiename])
-				&& hash_equals(md5($page_password.USERID), $_COOKIE[$cookiename]))
+			if(hash_equals(md5($page_password.USERID), Request::getStringParam($_COOKIE, $cookiename)))
 			{
 				$this->authorized = true;
 				return TRUE;
