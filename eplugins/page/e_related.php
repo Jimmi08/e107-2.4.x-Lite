@@ -23,16 +23,12 @@ class page_related // replace 'e_' with 'plugin-folder_'
 		$sql = e107::getDb();
 		$items = array();
 
-		// $tags is admin-set DB content; preserve e107's storage transform (toDB)
-		// applied to the original query, then bind the assembled REGEXP pattern.
-		$tags = e107::getParser()->toDB($tags);
-		$tag_regexp = "(^|,)(".str_replace(",", "|", $tags).")(,|$)";
-
 		$qb = $sql->createQueryBuilder();
 		$rows = $qb->select('*')->from('page')
 			->where('page_id', '!=', (int) $parm['current'])
 			->where(\e107\Userclass\Membership::current()->predicate('page_class'))
-			->where($qb->expr()->regexp('page_metakeys', $tag_regexp))
+			->where($qb->expr()->like('page_password', ''))
+			->where($qb->expr()->findAnyInSet('page_metakeys', explode(',', $tags)))
 			->orderBy('page_datestamp', 'DESC')
 			->setMaxResults((int) $parm['limit'])
 			->fetchAll();
@@ -49,6 +45,7 @@ class page_related // replace 'e_' with 'plugin-folder_'
 					'title'			=> $row['page_title'],
 					'url'			=> e107::getUrl()->create($route, $row), // '{e_BASE}news.php?extend.'.$row['news_id'],
 					'summary'		=> $row['page_metadscr'],
+					'author_id'		=> $row['page_author'],
 					'image'			=> (!empty($row['menu_image']) && !e107::getParser()->isVideo($row['menu_image'])) ? $row['menu_image'] : $row['page_metaimage']
 				);
 			}
