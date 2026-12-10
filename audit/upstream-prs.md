@@ -59,3 +59,6 @@ Marker text: `LITE MODIFICATION: upstream PR #N (pending merge)` (`//` in PHP/JS
 - Ten PRs are merged upstream; their markers were removed in Lite commit `35a7cfa7e` and the files taken from upstream. Report: `audit/sync-upstream-report-2026-12-08-0859.md`.
 - #6985, #7009 and #6983 were merged with a newer head than the one applied (`0c179b26d`, `c1cc59f47`, `9534be0ea`); the differences are listed in the report. The #6983 schema is identical.
 - #6895 is still open, head unchanged (`b59be56ec`); marker kept.
+
+### Sync 2026-12-10 (upstream `8e098c9c3`)
+- #6895 is still open: head unchanged (`b59be56ec`, `refs/pull/6895/head`), not an ancestor of `8e098c9c3`, no merge commit in `cc2d22cd3..8e098c9c3`. Marker kept at `ehandlers/plugin_class.php:3016`. Upstream changed the file only in `manage_search()` (`8b4ba48b4`), far from the marker; clean merge. Report: `audit/sync-upstream-report-2026-12-10-0603.md`.
