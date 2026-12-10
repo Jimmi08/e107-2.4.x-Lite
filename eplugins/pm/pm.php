@@ -574,6 +574,8 @@
 					{
 						return LAN_PM_16;
 					}
+
+					$sendVars['to_array'] = $this->permittedRecipients($this->get_users_inclass($_POST['pm_userclass']));
 				}
 				else
 				{
@@ -587,21 +589,21 @@
 
 					if(check_class($this->pmPrefs['multi_class']) && count($to_array) > 1)
 					{
+						$recipients = array();
 						foreach($to_array as $to)
 						{
 							if($to_info = $this->pm_getuid($to))
-							{    // Check whether sender is blocked - if so, add one to count
-								if(!e107::getDb()->createQueryBuilder()
-									->update('private_msg_block')
-									->increment('pm_block_count')
-									->where('pm_block_from', USERID)
-									->where('pm_block_to', e107::getParser()->toDB($to))
-									->execute())
-								{
-									$sendVars['to_array'][] = $to_info;
-								}
+							{
+								$recipients[] = $to_info;
 							}
 						}
+
+						if(empty($recipients))
+						{
+							return LAN_PM_17;
+						}
+
+						$sendVars['to_array'] = $this->permittedRecipients($recipients);
 					}
 					else
 					{
@@ -614,16 +616,21 @@
 							return LAN_PM_17;
 						}
 
-						if(e107::getDb()->createQueryBuilder()
-							->update('private_msg_block')
-							->increment('pm_block_count')
-							->where('pm_block_from', USERID)
-							->where('pm_block_to', $to_info['user_id'])
-							->execute())
+						if(!$this->classLimitsAllow($to_info['user_id']))
 						{
-							return LAN_PM_18 . $to_info['user_name'];
+							return LAN_PM_114;
+						}
+
+						if(!$this->withoutBlockers(array($to_info)))
+						{
+							return LAN_PM_18 . e107::getParser()->attributeValue($to_info['user_name']);
 						}
 					}
+				}
+
+				if(isset($sendVars['to_array']) && empty($sendVars['to_array']))
+				{
+					return LAN_PM_114;
 				}
 
 				if(isset($_POST['receipt']) && check_class($this->pmPrefs['receipt_class']))
@@ -718,6 +725,69 @@
 
 				return $msg . $this->add($sendVars);
 			}
+		}
+
+
+		/**
+		 * These recipients less those who have blocked the current user, counting each refusal against its block.
+		 *
+		 * @param array $recipients user rows, each carrying its user_id
+		 * @return array
+		 */
+		protected function withoutBlockers($recipients)
+		{
+			$db = e107::getDb();
+			$ids = array_map('intval', array_column($recipients, 'user_id'));
+			$blocks = $db->createQueryBuilder()->select('pm_block_to')->from('private_msg_block')
+				->where('pm_block_from', USERID)
+				->fetchColumn('pm_block_to');
+			$blockers = array_values(array_intersect($ids, array_map('intval', $blocks ?: array())));
+
+			if(empty($blockers))
+			{
+				return $recipients;
+			}
+
+			$db->createQueryBuilder()
+				->update('private_msg_block')
+				->increment('pm_block_count')
+				->where('pm_block_from', USERID)
+				->whereIn('pm_block_to', $blockers)
+				->execute();
+
+			$kept = array();
+
+			foreach($recipients as $to_info)
+			{
+				if(!in_array((int) $to_info['user_id'], $blockers, true))
+				{
+					$kept[] = $to_info;
+				}
+			}
+
+			return $kept;
+		}
+
+
+		/**
+		 * The recipients {@see private_message::classLimitsAllow()} lets the current user write to, less those who have blocked them; counts each such refusal against its block.
+		 *
+		 * @param array $recipients user rows, each carrying its user_id
+		 * @return array
+		 */
+		protected function permittedRecipients($recipients)
+		{
+			$permitted = array();
+
+			foreach($recipients as $to_info)
+			{
+				if($this->classLimitsAllow($to_info['user_id']))
+				{
+					$permitted[] = $to_info;
+				}
+			}
+
+			return $this->withoutBlockers($permitted);
 		}
 
 
