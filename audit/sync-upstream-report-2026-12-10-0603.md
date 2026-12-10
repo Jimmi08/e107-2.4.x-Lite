@@ -414,17 +414,11 @@ Further decision during setup: `audits-not-delete-me` existed already → keep, 
   `predicateOrBlank()`, meta tags only for an authorised page, `Request::getStringParam()` for the page password and
   cookie, `'title'` dropped from `pageOutput`. The `/* LITE MODIFICATION  fix for 404 page */` block (`:735`)
   untouched.
-- **§7.2 — `install.php`:** Lite version kept, nothing taken. Upstream changes since the previous baseline:
-  - `0d7cbd2ed` fix(install): take the installer's language only from its own list — new `settleLanguage()`; a
-    language not offered by `get_languages()` falls back to English with a log warning.
+- **§7.2 — `install.php`:** Lite version kept. Upstream changes since the previous baseline:
   - `14c993f9f` fix(install): resume from the cookie on a page load only — the `e107install_state` cookie is read
-    only on a `GET` request.
-  - `d13da6e4d` fix(install): encode the site name the preferences step shows again — `toAttribute()` on the
-    re-shown `sitename`.
-  - `04afcece4` fix(install): encode the email address the administrator step shows again — new `asText()`
-    (`htmlspecialchars`) on the re-shown admin email.
-  - `f94163acf` fix(install): show the database server's messages as text — `asText()` on the DB error texts and the
-    MySQL note.
+    only on a `GET` request. **Not taken.**
+  - `0d7cbd2ed`, `d13da6e4d`, `04afcece4`, `f94163acf` — **ported** after the sync by instruction; see
+    "install.php: upstream fixes ported" at the end of this report.
 
 ## 6. ecore/ (← e107_core/)
 
@@ -538,3 +532,34 @@ Counted with `git grep` over the tracked `*.php`, `*.js`, `*.css` files (combine
 - `git status` clean, no `.rej` / `.orig`.
 - Branch `sync-upstream-2026-12-10` pushed; `audits-not-delete-me` updated with this report and the registry and
   pushed. No merge, no PR, nothing pushed to `main`.
+
+---
+
+## install.php: upstream fixes ported
+
+Added after round 7 on the same branch and the same baseline (`8e098c9c3`). HEAD before: `5645b5684`. All four
+upstream commits are ancestors of `8e098c9c3` (`git merge-base --is-ancestor`). Only their `install.php` change was
+taken (`git show <sha> -- install.php`); the `e107_tests/` parts were dropped. Each patch applied cleanly with
+`git apply --3way`, in the order below. No hunk touched code under a Lite marker or code Lite changed on purpose; no
+path literal needed mapping. No marker added (`install.php` is a Lite-owned file).
+
+| # | Upstream | Lite commit | What changed (Lite `install.php`, line after the port) |
+|---|---|---|---|
+| 1 | `d13da6e4d` fix(install): encode the site name the preferences step shows again | `dfe6f41c8` | `stage_6()` `:1725` — the re-shown `sitename` goes through `$tp->toAttribute($_POST['sitename'], true)`. `$tp = e107::getParser()` is set at the top of `stage_6()`; `e_parse::toAttribute()` exists (`ehandlers/e_parse_class.php:3498`). |
+| 2 | `04afcece4` fix(install): encode the email address the administrator step shows again | `6e501a482` | `stage_5()` `:1594` — the re-shown admin email goes through `self::asText()`. New `private static function asText($text)` `:1623` (`htmlspecialchars($text, ENT_QUOTES, 'UTF-8', false)`) in `e_install`; placed as upstream places it, between the docblock of `stage_6()` and the method (same as upstream). |
+| 3 | `f94163acf` fix(install): show the database server's messages as text | `a59a0b66f` | `self::asText()` around the DB error texts and the server note: `stage_3()` `:1242`, `:1286`, `:1311`; `stage_4()` `:1487` (`$mysql_note`); `create_tables()` `:2745`, `:2755`, `:2793`. All in class `e_install`; `getLastErrorText()` is in `ehandlers/Database/ConnectionTrait.php:1108` (identical to upstream). |
+| 4 | `0d7cbd2ed` fix(install): take the installer's language only from its own list | `93b98e09a` | `stage_2()` `:1017–1021` — no longer copies `$_POST['language']` (the `get_lan_file()` path still does, then settles it). `import_configuration()` `:2187` — calls `settleLanguage()` and logs a warning when the language was replaced. `get_lan_file()` `:2536` — `settleLanguage()` instead of the bare English default. New `private function settleLanguage()` `:2559`: keeps `previous_steps['language']` only when `get_languages()` lists it, else `English`. `get_languages()`, `get_lan_file()`, `stage_2()`, `settleLanguage()` are now line-for-line equal to upstream; `get_languages()` reads `e107_dirs['LANGUAGES_DIRECTORY']`, so it lists `elanguages/` in Lite. |
+
+`import_configuration()` still differs from upstream only by the round 6 not-taken `2f3dc809b` (`nologs` position).
+
+**STOPs:** none.
+
+**Markers in `install.php`:** before 5, after 5 (the same five marker lines; now at `:67`, `:1682`, `:2024`, `:2059`, `:3132`,
+before at `:67`, `:1677`, `:2019`, `:2054`, `:3108`). No change.
+
+**Updated rule:** Lite keeps its own `install.php`, but upstream security fixes in it are reported and ported one by
+one, each as its own commit `install: port upstream <short-sha>`.
+
+**Checks:** `php -l install.php` clean after each commit. The four commits change only `install.php`; this report
+change is the only other file. `git status` clean, no `.rej` / `.orig`. Both branches pushed; no merge, no PR,
+nothing to `main`.
