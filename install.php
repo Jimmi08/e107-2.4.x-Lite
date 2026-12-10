@@ -1243,7 +1243,7 @@ return [
 			{
 				$success = FALSE;
 				$e_forms->start_form("versions", $_SERVER['PHP_SELF'].($_SERVER['QUERY_STRING'] === "debug" ? "?debug" : ""));
-				$page_content = LANINS_041.nl2br("\n\n<b>".LANINS_083."\n</b><i>".$sql->getLastErrorText()."</i>");
+				$page_content = LANINS_041.nl2br("\n\n<b>".LANINS_083."\n</b><i>".self::asText($sql->getLastErrorText())."</i>");
 				
 				$alertType = 'error';
 			}
@@ -1287,7 +1287,7 @@ return [
 					else 
 					{
 						$success = false;
-						$page_content .= "<br /><br />".LANINS_043.nl2br("\n\n<b>".LANINS_083."\n</b><i>".e107::getDb()->getLastErrorText()."</i>");
+						$page_content .= "<br /><br />".LANINS_043.nl2br("\n\n<b>".LANINS_083."\n</b><i>".self::asText(e107::getDb()->getLastErrorText())."</i>");
 					}
 						
 				}
@@ -1312,7 +1312,7 @@ return [
 					$page_content .= (empty($this->previous_steps['mysql']['createdb'])) ? LANINS_129 : LANINS_043;
 
 
-					$page_content .= nl2br("\n\n<b>".LANINS_083."\n</b><i>".e107::getDb()->getLastErrorText()."</i>");
+					$page_content .= nl2br("\n\n<b>".LANINS_083."\n</b><i>".self::asText(e107::getDb()->getLastErrorText())."</i>");
 				}
 				else
 				{
@@ -1488,7 +1488,7 @@ return [
 				
 				<tr>
 					<td>MySQL</td>
-					<td>{$mysql_note}</td>
+					<td>".self::asText($mysql_note)."</td>
 					<td class='{$mysqlColor}'>{$mysql_help}</td>
 				</tr>";
 
@@ -2727,7 +2727,7 @@ return [
 
 		if(!$link)
 		{
-			return nl2br(LANINS_084."\n\n<b>".LANINS_083."\n</b><i>".$sql->getLastErrorText()."</i>");
+			return nl2br(LANINS_084."\n\n<b>".LANINS_083."\n</b><i>".self::asText($sql->getLastErrorText())."</i>");
 		}
 
 		installLog::add("DB Connection made");
@@ -2737,7 +2737,7 @@ return [
 		$db_selected = $sql->database($this->previous_steps['mysql']['db'],$this->previous_steps['mysql']['prefix']);
 		if(!$db_selected)
 		{
-			return nl2br(LANINS_085." '{$this->previous_steps['mysql']['db']}'\n\n<b>".LANINS_083."\n</b><i>".e107::getDb()->getLastErrorText()."</i>");
+			return nl2br(LANINS_085." '{$this->previous_steps['mysql']['db']}'\n\n<b>".LANINS_083."\n</b><i>".self::asText(e107::getDb()->getLastErrorText())."</i>");
 		}
 
 		installLog::add("DB Database Selected");
@@ -2775,7 +2775,7 @@ return [
 			if (!$this->dbqry($sql_table))
 			{
 				installLog::add("Query Failed in ".$filename." : ".$sql_table, 'error');
-				return nl2br(LANINS_061."\n\n<b>".LANINS_083."\n</b><i>".e107::getDb()->getLastErrorText()."</i>");
+				return nl2br(LANINS_061."\n\n<b>".LANINS_083."\n</b><i>".self::asText(e107::getDb()->getLastErrorText())."</i>");
 			}
 		}
 
