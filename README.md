@@ -4,15 +4,7 @@
 This is custom version of e107 CMS. Don't use it. It is public to be able syncing via plugin. 
 
 Some plugins are moved to separate repos:
-
-[e107 Alt Auth Plugin](https://github.com/Jimako-e107-plugins/alt_auth) 
-
-[e107 Forum Plugin](https://github.com/Jimako-e107-plugins/forum)
  
-[e107 Featurebox Plugin](https://github.com/Jimako-e107-plugins/featurebox)
-
-[e107 Download Plugin](https://github.com/Jimako-e107-plugins/download)
-
 [e107 RSS Plugin](https://github.com/Jimako-e107-plugins/rss_menu)
 
 [e107 Featurebox Plugin](https://github.com/Jimako-e107-plugins/featurebox)
